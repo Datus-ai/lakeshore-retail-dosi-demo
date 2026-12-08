@@ -4,22 +4,40 @@ A fictional retailer's CFO needs board metrics that agree across teams and can b
 
 The default path uses a bundled **local DuckDB** file. No cloud account, password, or remote warehouse is needed.
 
-To launch the demo, run `python3 -m http.server 8000` from this repository's root, then open [the dashboard](http://127.0.0.1:8000/demo/dashboard.html) or [the report](http://127.0.0.1:8000/demo/report.html).
+## Quickstart from a fresh machine
 
-## Start here
+You do **not** need to download this repository first to use the Agent path. Both paths use the bundled DuckDB sample; neither needs a StarRocks account.
 
-1. Install the [DOSI CLI](https://dosi.datus.ai/) and open this repository in Codex or Claude Code. Ask your agent: “Use the local DuckDB sample, validate the DOSI model, and tell me net sales and sales cost with the generated SQL.”
-2. Or run these commands yourself:
+### With a coding Agent
 
-   ```sh
-   dosi validate --model dosi
-   dosi query --model dosi --db warehouse/lakeshore_retail.duckdb --metrics net_sales,sales_cost --execute
-   dosi select --model dosi --db warehouse/lakeshore_retail.duckdb --from BelowSafetyStockPosition --fields BelowSafetyStockPosition.stocked_at.name,BelowSafetyStockPosition.for_product.name,BelowSafetyStockPosition.on_hand_quantity,BelowSafetyStockPosition.safety_stock_quantity --execute
-   ```
+Open Codex, Claude Code, or another coding Agent in a folder where it may create a new project. Paste this prompt:
 
-   Expected net sales: **75,901.99**; sales cost: **39,414.95**; below-safety-stock positions: **3**.
-3. Open the [Board Operating Pulse dashboard](demo/dashboard.html), [Seattle frozen-goods investigation report](demo/report.html), and [model lineage view](dosi/lineage.html). Both HTML outputs expose the DOSI queries and SQL behind their figures.
-4. Follow the [demo story and questions](DEMO_GUIDE_EN.md). See [AGENTS.md](AGENTS.md) for instructions for a coding agent.
+> Set up and run the public demo at https://github.com/Datus-ai/lakeshore-retail-dosi-demo. Clone it into a new `lakeshore-retail-dosi-demo` folder. Install DOSI for this coding Agent by following https://dosi.datus.ai/agent-install.md, then open the cloned project. Follow its AGENTS.md. Use the bundled DuckDB file; do not ask me for warehouse credentials. Validate the model, query net sales and sales cost through DOSI, and show the generated SQL. Launch the local dashboard and report, give me their URLs, and explain the Seattle stock, shipment, and refrigeration evidence. If installing the plugin requires a restart or a step in my Agent's UI, tell me the exact step and continue after I complete it.
+
+Expected first answer: net sales **75,901.99** and sales cost **39,414.95**. The [DOSI Agent install guide](https://dosi.datus.ai/agents/quickstart/) covers the supported Agent setup.
+
+### Run it yourself
+
+Prerequisites: Git, Python 3, and a terminal on macOS or Linux. The dashboard needs only Python; querying the semantic model also needs the DOSI CLI.
+
+```sh
+git clone https://github.com/Datus-ai/lakeshore-retail-dosi-demo.git
+cd lakeshore-retail-dosi-demo
+python3 -m http.server 8000
+```
+
+Open the [dashboard](http://127.0.0.1:8000/demo/dashboard.html) and [Seattle report](http://127.0.0.1:8000/demo/report.html). The checked-in [lineage view](dosi/lineage.html) is available too. The server command stays running; press Ctrl-C to stop it.
+
+To run fresh DOSI queries, open a **second terminal** in the cloned repository. [Install DOSI](https://dosi.datus.ai/install/) and verify the sample:
+
+```sh
+curl -fsSL https://dosi.datus.ai/install.sh | sh
+~/.local/bin/dosi validate --model dosi
+~/.local/bin/dosi query --model dosi --db warehouse/lakeshore_retail.duckdb --metrics net_sales,sales_cost --execute
+~/.local/bin/dosi select --model dosi --db warehouse/lakeshore_retail.duckdb --from BelowSafetyStockPosition --fields BelowSafetyStockPosition.stocked_at.name,BelowSafetyStockPosition.for_product.name,BelowSafetyStockPosition.on_hand_quantity,BelowSafetyStockPosition.safety_stock_quantity --execute
+```
+
+The final command returns **3** below-safety-stock positions. The HTML pages show a checked-in DOSI result snapshot; run `python3 build_demo_outputs.py` after changing the sample or model to refresh it (with `dosi` on your `PATH`). Follow the [demo story and questions](DEMO_GUIDE_EN.md) for a complete walkthrough. See [AGENTS.md](AGENTS.md) for Agent instructions.
 
 ## Architecture
 
