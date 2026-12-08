@@ -6,7 +6,7 @@
 
 The active [semantic model](dosi/model.yaml), [ontology](dosi/ontology.yaml), and [concept mapping](dosi/mapping.yaml) live in `dosi/`. The default model reads eight tables from a bundled local DuckDB file. The demo works with any agent that can use Dosi; the walkthrough below starts with Claude Code and Codex.
 
-The demo also includes two finished, standalone outputs: the [Board Operating Pulse dashboard](demo/dashboard.html) and the [Seattle frozen-goods investigation report](demo/report.html). They were assembled from a [DOSI result snapshot](demo/data.json) with generated SQL. They are reference outputs for an Agent to inspect and reproduce during the walkthrough; DOSI supplies governed queries and records, while the Agent or application composes the visualization and narrative.
+The Lakeshore Operations Portal includes the [Board Operating Pulse dashboard](demo/dashboard.html) and the [Seattle frozen-goods investigation report](demo/report.html). Both are standalone Data HTML exports built from the [DOSI result snapshot](demo/data.json). DOSI supplies governed queries and records. The Agent uses those results to compose the visualizations and narrative.
 
 ## Setup: Claude Code or Codex
 
@@ -14,7 +14,7 @@ The demo also includes two finished, standalone outputs: the [Board Operating Pu
 
 **2. Ask the agent:** “Use this repository's DOSI model and local DuckDB file. Validate the model, then query net_sales and sales_cost. Show the generated SQL and result.” The expected values are **75,901.99** and **39,414.95**.
 
-**3. Open the finished outputs:** [board dashboard](demo/dashboard.html) and [Seattle investigation report](demo/report.html). The [DOSI result snapshot](demo/data.json) records SQL and rows behind each view. The full question sequence follows below.
+**3. Open the finished outputs.** Run `python3 -m http.server 8000` from the repository root, then open the [board dashboard](http://127.0.0.1:8000/demo/portal/) and [Seattle investigation report](http://127.0.0.1:8000/demo/portal/?page=report) in the portal. The [DOSI result snapshot](demo/data.json) records SQL and rows behind each view.
 
 For a terminal check:
 
@@ -62,10 +62,10 @@ To rebuild the database from the attributed CSVs, run `python3 warehouse/build_d
 - **Governed reuse:** `net_sales` and `gross_margin_ratio` keep the same definitions across total, region, category, and store views.
 - **Derived metrics and detail:** low-stock count and shortfall are computed from the inventory snapshot; the `BelowSafetyStockPosition` subtype returns the exact rows behind the alert.
 - **Business paths:** the ontology distinguishes stores, products, shipment origins and destinations, and refrigeration units. The mapping binds those concepts to semantic-model fields.
-- **Warehouse execution:** DOSI generates DuckDB SQL; DuckDB executes it and returns rows for the Agent or UI to use. Expand “Trace every card to DOSI” in the dashboard or “Source queries and SQL” in the report.
+- **Warehouse execution:** DOSI generates SQL, and DuckDB executes it. Inspect the sources attached to a dashboard metric or report section, or open the [result snapshot](demo/data.json) for the generated SQL and returned rows.
 - **Evidence-aware presentation:** the dashboard supports a board-level scan and store drill-down; the report composes several distinct evidence streams into an investigation without claiming causation the model cannot establish.
 
-To refresh both outputs after the sample changes, run `python3 build_demo_outputs.py` in this folder. The command regenerates `demo/data.json` and `demo/data.js`; it does not store credentials. Open the HTML files directly or serve this folder with a local web server.
+After the sample changes, run `python3 build_demo_outputs.py` to refresh the query snapshot. The portal exports embed the checked-in snapshot. Use the prompts below to rebuild the two views from the refreshed results and export them to `demo/dashboard.html` and `demo/report.html`.
 
 **Prompt to reproduce the dashboard with an Agent:**
 

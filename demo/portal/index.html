@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Lakeshore Retail | Analytics workspace</title>
+  <link rel="stylesheet" href="portal.css">
+  <script src="portal.js" defer></script>
+</head>
+<body>
+  <header class="portal-header">
+    <div class="portal-top">
+      <a class="brand" href="?page=dashboard" aria-label="Lakeshore Retail analytics home">
+        <svg class="brand-mark" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#d5f7e9"/>
+          <path d="M7 21h18M8 17l6-7 4 4 3-3 4 6" fill="none" stroke="#174b46" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Lakeshore Retail</span>
+      </a>
+      <span class="product-name">Operations portal</span>
+      <span class="workspace-label">Internal analytics</span>
+    </div>
+    <div class="portal-nav-row">
+      <nav aria-label="Analytics workspace">
+        <a href="?page=dashboard" data-page="dashboard">Board dashboard</a>
+        <a href="?page=report" data-page="report">Seattle investigation</a>
+      </nav>
+      <span class="workspace-scope">Lakeshore demo workspace</span>
+    </div>
+  </header>
+  <main class="portal-content" id="portal-content">
+    <iframe id="analytics" title="Lakeshore analytics"></iframe>
+  </main>
+</body>
+</html>

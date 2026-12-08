@@ -26,7 +26,7 @@ cd lakeshore-retail-dosi-demo
 python3 -m http.server 8000
 ```
 
-Open the [dashboard](http://127.0.0.1:8000/demo/dashboard.html) and [Seattle report](http://127.0.0.1:8000/demo/report.html). The checked-in [lineage view](dosi/lineage.html) is available too. The server command stays running; press Ctrl-C to stop it.
+Open the [Lakeshore Operations Portal](http://127.0.0.1:8000/demo/portal/) to explore the board dashboard and the [Seattle investigation](http://127.0.0.1:8000/demo/portal/?page=report). The checked-in [lineage view](dosi/lineage.html) is available too. Press Ctrl-C in the terminal to stop the server.
 
 To run fresh DOSI queries, open a **second terminal** in the cloned repository. [Install DOSI](https://dosi.datus.ai/install/) and verify the sample:
 
@@ -37,7 +37,7 @@ curl -fsSL https://dosi.datus.ai/install.sh | sh
 ~/.local/bin/dosi select --model dosi --db warehouse/lakeshore_retail.duckdb --from BelowSafetyStockPosition --fields BelowSafetyStockPosition.stocked_at.name,BelowSafetyStockPosition.for_product.name,BelowSafetyStockPosition.on_hand_quantity,BelowSafetyStockPosition.safety_stock_quantity --execute
 ```
 
-The final command returns **3** below-safety-stock positions. The HTML pages show a checked-in DOSI result snapshot; run `python3 build_demo_outputs.py` after changing the sample or model to refresh it (with `dosi` on your `PATH`). Follow the [demo story and questions](DEMO_GUIDE_EN.md) for a complete walkthrough. See [AGENTS.md](AGENTS.md) for Agent instructions.
+The final command returns **3** below-safety-stock positions. Follow the [demo story and questions](DEMO_GUIDE_EN.md) for a complete walkthrough. See [AGENTS.md](AGENTS.md) for Agent instructions.
 
 ## Architecture
 
@@ -52,7 +52,7 @@ flowchart LR
   AGENT --> REPORT[Seattle investigation report]
 ```
 
-The dashboard groups governed metrics by region, category, and store. Its store view shows availability, stock exceptions, inbound shipments, and temperature readings. The report uses those separate evidence streams to explain what deserves investigation without asserting an unproven cause. The local HTML files display a checked-in DOSI result snapshot; rerun the refresh command to update them after data changes.
+The portal hosts two standalone HTML exports made with Data. The dashboard lets you filter metrics by region and drill into store-level stock and temperature readings. The report follows Seattle's stock, delivery ETA, and refrigeration readings, then shows how the West-region priority-store screen narrowed the investigation. Both exports embed reviewed results from DOSI queries against the bundled DuckDB sample.
 
 ## Files
 
@@ -61,7 +61,8 @@ The dashboard groups governed metrics by region, category, and store. Its store 
 - [`dosi/mapping.yaml`](dosi/mapping.yaml): binds concepts to the default semantic model.
 - [`warehouse/lakeshore_retail.duckdb`](warehouse/lakeshore_retail.duckdb): ready-to-query local sample, built from [`warehouse/source/`](warehouse/source/).
 - [`warehouse/build_duckdb.py`](warehouse/build_duckdb.py): reproducibly rebuilds the local database. Requires the `duckdb` command-line tool.
-- [`demo/data.json`](demo/data.json): DOSI SQL and rows used by the dashboard and report. Refresh with `python3 build_demo_outputs.py`.
+- [`demo/portal/`](demo/portal/): Lakeshore Operations Portal with the [Data dashboard](demo/dashboard.html) and [Data report](demo/report.html).
+- [`demo/data.json`](demo/data.json): query requests, generated SQL, and rows for reproducing the views. Refresh with `python3 build_demo_outputs.py`.
 - [`warehouse/starrocks/`](warehouse/starrocks/): optional StarRocks database setup, table DDL, sample inserts, checks, and a STARROCKS dialect model and mapping.
 
 ## Optional StarRocks setup
@@ -86,4 +87,6 @@ dosi validate --model dosi
 dosi lineage view --model dosi --out dosi/lineage.html --no-open
 ```
 
-The source sample is attributed under the [Microsoft sample license notice](SOURCE_LICENSE.txt). New project code and documentation are under [Apache License 2.0](LICENSE). No customer data or credentials are included.
+The refresh script re-runs the DOSI queries and rebuilds the evidence snapshot. To show changed results in the portal, rebuild and replace the two standalone Data HTML exports using that snapshot.
+
+The source sample is attributed under the [Microsoft sample license notice](SOURCE_LICENSE.txt). Original project code and documentation are under [Apache License 2.0](LICENSE). The bundled Data exports retain their [upstream third-party notices](demo/DATA_THIRD_PARTY_NOTICES.txt).
