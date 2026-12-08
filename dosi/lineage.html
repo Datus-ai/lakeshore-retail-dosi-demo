@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dosi lineage</title>
+<style>
+  :root {
+    --paper: #f5f7f6; --panel: #ffffff; --ink: #16212b; --muted: #5f6c75;
+    --line: #dde3e2; --rule: #eef2f1; --hit: #fff3d6;
+    --table: #7a6142; --dataset: #1f6fb2; --concept: #6d4aae; --atomic: #157f6a; --derived: #b06a12;
+    --warn: #a32b2b; --info: #1f6fb2; --neutral: #5f6c75;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #101820; --panel: #17212a; --ink: #e6edf1; --muted: #93a3ae;
+      --line: #27343d; --rule: #1e2a33; --hit: #4a3a12;
+      --table: #c39c6b; --dataset: #6bb4ec; --concept: #b295e8; --atomic: #5cc2a8; --derived: #e0a45f;
+      --warn: #e98484; --info: #6bb4ec; --neutral: #93a3ae;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 13px/1.45 var(--font); color: var(--ink); background: var(--paper);
+         display: flex; flex-direction: column; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--dataset); outline-offset: 2px; }
+
+  /* header: the model names itself, everything else is a control */
+  header { display: flex; align-items: baseline; gap: 20px; padding: 10px 16px 9px;
+           border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 15px; line-height: 1.2; margin: 0; font-weight: 600; letter-spacing: -.01em; }
+  header .sub { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+  header .sub b { font-weight: 500; color: var(--ink); }
+  .tabs { display: flex; gap: 2px; }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted);
+                 padding: 3px 2px; margin-right: 12px; cursor: pointer; font: inherit; }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--concept); }
+  input[type=search] { font: inherit; padding: 5px 9px; border: 1px solid var(--line); border-radius: 5px;
+                       width: 200px; background: var(--panel); color: var(--ink); }
+  input[type=search]::placeholder { color: var(--muted); }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; color: var(--muted); font-size: 11px; margin-left: auto; }
+  /* swatches are drawn with the edges' own `.edge.<kind>` rules, so the
+     legend cannot drift from what the graph shows */
+  .legend svg { display: inline-block; width: 22px; height: 6px; vertical-align: middle; margin-right: 5px; overflow: visible; }
+
+  main { flex: 1; display: flex; min-height: 0; }
+  #stage { flex: 1; position: relative; overflow: hidden; cursor: grab; background: var(--paper); }
+  #stage.drag { cursor: grabbing; }
+  svg { width: 100%; height: 100%; display: block; }
+
+  /* inspector: a spec sheet, not a stack of cards */
+  aside { width: 372px; border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 14px 16px 28px; }
+  aside h2 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: -.01em; word-break: break-word; }
+  aside .kind { color: var(--muted); font-size: 12px; margin: 3px 0 14px; }
+  aside .kind code { font-family: var(--mono); font-size: 11px; }
+  aside h3 { font-size: 12px; margin: 16px 0 6px; color: var(--muted); font-weight: 600;
+             padding-top: 8px; border-top: 1px solid var(--rule); }
+  aside dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
+  aside dt { color: var(--muted); }
+  aside dd { margin: 0; font-family: var(--mono); font-size: 12px; word-break: break-word; }
+  aside pre { background: var(--paper); border: 1px solid var(--line); border-radius: 5px; padding: 8px 9px;
+              font: 11px/1.5 var(--mono); white-space: pre-wrap; margin: 6px 0 2px; }
+  aside table { border-collapse: collapse; width: 100%; font-size: 12px; margin: 4px 0 2px; }
+  aside th, aside td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--rule); vertical-align: top; font-family: var(--mono); }
+  aside th { color: var(--muted); font-family: var(--font); font-weight: 500; }
+  aside .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+  aside .chip { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 999px;
+                background: var(--paper); border: 1px solid var(--line); color: var(--ink); }
+  aside .edge { display: block; font-size: 12px; padding: 3px 0; cursor: pointer; color: var(--ink); text-decoration: none; }
+  aside .edge:hover { text-decoration: underline; }
+  aside .edge b { font-weight: 400; color: var(--muted); }
+  aside .edge .nm { font-family: var(--mono); }
+  aside .empty { color: var(--muted); }
+  .badge { display: inline-block; font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-right: 4px; color: #fff; }
+  .badge.warn { background: var(--warn); } .badge.info { background: var(--info); } .badge.neutral { background: var(--neutral); }
+
+  /* graph */
+  .lane-title { font-size: 12px; fill: var(--muted); font-weight: 500; }
+  .lane-rule { stroke: var(--line); }
+  .node { cursor: pointer; }
+  .node rect.box { fill: var(--panel); stroke-width: 1.25; }
+  .node.physical_table rect.box { stroke: var(--table); }
+  .node.dataset rect.box { stroke: var(--dataset); }
+  .node.entity rect.box { stroke: var(--concept); }
+  .node.entity.denormalized rect.box, .node.entity.unmapped rect.box { stroke-dasharray: 5 3; }
+  .node.entity.unmapped rect.box { stroke: var(--muted); }
+  .node.metric_atomic rect.box { stroke: var(--atomic); }
+  .node.metric_derived rect.box { stroke: var(--derived); }
+  .node text { font-size: 12.5px; fill: var(--ink); pointer-events: none; }
+  .node .sub { font-size: 10.5px; fill: var(--muted); font-family: var(--mono); }
+  .node.dim { opacity: .24; }
+  .node.sel rect.box { stroke-width: 2.5; }
+  .node.hit rect.box { fill: var(--hit); }
+  .node .bg { font-size: 9.5px; fill: var(--panel); font-weight: 600; }
+  .node .bgr.warn { fill: var(--warn); } .node .bgr.info { fill: var(--info); } .node .bgr.neutral { fill: var(--neutral); }
+  .edge { fill: none; stroke-width: 1.3; stroke: var(--muted); opacity: .85; }
+  .edge.reads_table { stroke: var(--table); }
+  .edge.join { stroke: var(--dataset); stroke-dasharray: 5 4; }
+  .edge.aggregates { stroke: var(--atomic); }
+  .edge.derive_base, .edge.window_base, .edge.window_second, .edge.compose_member { stroke: var(--derived); }
+  .edge.window_second { stroke-dasharray: 2 3; }
+  .edge.mapping { stroke: var(--concept); stroke-dasharray: 3 3; opacity: .6; }
+  .edge.relationship { stroke: var(--concept); }
+  /* the one loud thing on the page: the path that separates two metrics
+     whose SQL is identical */
+  .edge.grain { stroke: var(--concept); stroke-width: 2.5; opacity: 1; }
+  .edge.dim { opacity: .07; }
+  .edge.sel { stroke-width: 2.8; }
+  .elabel { font-size: 10.5px; fill: var(--muted); pointer-events: none; }
+  .elabel.route { fill: var(--concept); font-family: var(--mono); font-size: 10px; }
+  .chip-bg { fill: var(--panel); stroke: var(--concept); stroke-width: 1; }
+  .elabel.dim, .chip-bg.dim { opacity: .08; }
+  .card-prop { font-size: 10.5px; fill: var(--muted); font-family: var(--mono); }
+  .card-sep { stroke: var(--rule); }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="model"></h1>
+    <p class="sub" id="meta"></p>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-view="lineage" class="on">Lineage</button>
+    <button data-view="concepts" id="tab-concepts" hidden>Concepts</button>
+  </nav>
+  <input type="search" id="filter" placeholder="Find a name" autocomplete="off" aria-label="Find a name">
+  <div class="legend" id="legend"></div>
+</header>
+<main>
+  <div id="stage"><svg id="svg"><g id="root"></g></svg></div>
+  <aside id="detail"><p class="empty">Select a node to see where it comes from. Hovering traces its neighbours; typing a name highlights it.</p></aside>
+</main>
+<script type="application/json" id="graph">{"version":2,"model":"lakeshore_retail","mode":"datus","layers":[{"index":0,"kind":"physical_table","label":"physical table"},{"index":1,"kind":"dataset","label":"dataset"},{"index":2,"kind":"metric_atomic","label":"atomic metric"},{"index":3,"kind":"metric_derived","label":"derived metric"}],"nodes":[{"id":"table:lakeshore_locations","kind":"physical_table","layer":0,"name":"lakeshore_locations","label":"lakeshore_locations","badges":[],"detail":{"table":"lakeshore_locations","parts":["lakeshore_locations"],"datasets":["locations"]}},{"id":"table:lakeshore_suppliers","kind":"physical_table","layer":0,"name":"lakeshore_suppliers","label":"lakeshore_suppliers","badges":[],"detail":{"table":"lakeshore_suppliers","parts":["lakeshore_suppliers"],"datasets":["suppliers"]}},{"id":"table:lakeshore_products","kind":"physical_table","layer":0,"name":"lakeshore_products","label":"lakeshore_products","badges":[],"detail":{"table":"lakeshore_products","parts":["lakeshore_products"],"datasets":["products"]}},{"id":"table:lakeshore_sales","kind":"physical_table","layer":0,"name":"lakeshore_sales","label":"lakeshore_sales","badges":[],"detail":{"table":"lakeshore_sales","parts":["lakeshore_sales"],"datasets":["sales"]}},{"id":"table:lakeshore_inventory_positions","kind":"physical_table","layer":0,"name":"lakeshore_inventory_positions","label":"lakeshore_inventory_positions","badges":[],"detail":{"table":"lakeshore_inventory_positions","parts":["lakeshore_inventory_positions"],"datasets":["inventory_positions"]}},{"id":"table:lakeshore_shipments","kind":"physical_table","layer":0,"name":"lakeshore_shipments","label":"lakeshore_shipments","badges":[],"detail":{"table":"lakeshore_shipments","parts":["lakeshore_shipments"],"datasets":["shipments"]}},{"id":"table:lakeshore_refrigeration_units","kind":"physical_table","layer":0,"name":"lakeshore_refrigeration_units","label":"lakeshore_refrigeration_units","badges":[],"detail":{"table":"lakeshore_refrigeration_units","parts":["lakeshore_refrigeration_units"],"datasets":["refrigeration_units"]}},{"id":"table:lakeshore_refrigeration_telemetry","kind":"physical_table","layer":0,"name":"lakeshore_refrigeration_telemetry","label":"lakeshore_refrigeration_telemetry","badges":[],"detail":{"table":"lakeshore_refrigeration_telemetry","parts":["lakeshore_refrigeration_telemetry"],"datasets":["refrigeration_telemetry"]}},{"id":"dataset:locations","kind":"dataset","layer":1,"name":"locations","label":"locations","badges":[],"detail":{"source_kind":"table","source":"lakeshore_locations","source_sql_pretty":null,"source_tables":["lakeshore_locations"],"primary_key":["location_id"],"unique_keys":[],"primary_time_dimension":null,"field_count":13,"fields":[{"name":"location_id","label":"location_id","expr_sql":"location_id","physical_columns":["location_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"location_type","label":"location_type","expr_sql":"location_type","physical_columns":["location_type"],"is_time":false,"time_granularity":null,"description":null},{"name":"name","label":"name","expr_sql":"name","physical_columns":["name"],"is_time":false,"time_granularity":null,"description":null},{"name":"region","label":"region","expr_sql":"region","physical_columns":["region"],"is_time":false,"time_granularity":null,"description":null},{"name":"city","label":"city","expr_sql":"city","physical_columns":["city"],"is_time":false,"time_granularity":null,"description":null},{"name":"state_province","label":"state_province","expr_sql":"state_province","physical_columns":["state_province"],"is_time":false,"time_granularity":null,"description":null},{"name":"country","label":"country","expr_sql":"country","physical_columns":["country"],"is_time":false,"time_granularity":null,"description":null},{"name":"priority_tier","label":"priority_tier","expr_sql":"priority_tier","physical_columns":["priority_tier"],"is_time":false,"time_granularity":null,"description":null},{"name":"operating_status","label":"operating_status","expr_sql":"operating_status","physical_columns":["operating_status"],"is_time":false,"time_granularity":null,"description":null},{"name":"selling_area_sq_ft","label":"selling_area_sq_ft","expr_sql":"selling_area_sq_ft","physical_columns":["selling_area_sq_ft"],"is_time":false,"time_granularity":null,"description":null},{"name":"storage_capacity_pallets","label":"storage_capacity_pallets","expr_sql":"storage_capacity_pallets","physical_columns":["storage_capacity_pallets"],"is_time":false,"time_granularity":null,"description":null},{"name":"store","label":"store","expr_sql":"COALESCE((location_type = 'STORE'), FALSE)","physical_columns":["location_type"],"is_time":false,"time_granularity":null,"description":"Store — A retail location where products are sold and stocked.","custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":true}}]},{"name":"distribution_center","label":"distribution_center","expr_sql":"COALESCE((location_type = 'DC'), FALSE)","physical_columns":["location_type"],"is_time":false,"time_granularity":null,"description":"DistributionCenter — A distribution center that originates shipments.","custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":true}}]}]}},{"id":"dataset:suppliers","kind":"dataset","layer":1,"name":"suppliers","label":"suppliers","badges":[],"detail":{"source_kind":"table","source":"lakeshore_suppliers","source_sql_pretty":null,"source_tables":["lakeshore_suppliers"],"primary_key":["supplier_id"],"unique_keys":[],"primary_time_dimension":null,"field_count":6,"fields":[{"name":"supplier_id","label":"supplier_id","expr_sql":"supplier_id","physical_columns":["supplier_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"supplier_name","label":"supplier_name","expr_sql":"supplier_name","physical_columns":["supplier_name"],"is_time":false,"time_granularity":null,"description":null},{"name":"country","label":"country","expr_sql":"country","physical_columns":["country"],"is_time":false,"time_granularity":null,"description":null},{"name":"service_level_target_pct","label":"service_level_target_pct","expr_sql":"service_level_target_pct","physical_columns":["service_level_target_pct"],"is_time":false,"time_granularity":null,"description":null,"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":false}}]},{"name":"primary_contact_role","label":"primary_contact_role","expr_sql":"primary_contact_role","physical_columns":["primary_contact_role"],"is_time":false,"time_granularity":null,"description":null},{"name":"active","label":"active","expr_sql":"active","physical_columns":["active"],"is_time":false,"time_granularity":null,"description":null}]}},{"id":"dataset:products","kind":"dataset","layer":1,"name":"products","label":"products","badges":[],"detail":{"source_kind":"table","source":"lakeshore_products","source_sql_pretty":null,"source_tables":["lakeshore_products"],"primary_key":["product_id"],"unique_keys":[],"primary_time_dimension":null,"field_count":15,"fields":[{"name":"product_id","label":"product_id","expr_sql":"product_id","physical_columns":["product_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"product_name","label":"product_name","expr_sql":"product_name","physical_columns":["product_name"],"is_time":false,"time_granularity":null,"description":null},{"name":"brand","label":"brand","expr_sql":"brand","physical_columns":["brand"],"is_time":false,"time_granularity":null,"description":null},{"name":"category","label":"category","expr_sql":"category","physical_columns":["category"],"is_time":false,"time_granularity":null,"description":null},{"name":"subcategory","label":"subcategory","expr_sql":"subcategory","physical_columns":["subcategory"],"is_time":false,"time_granularity":null,"description":null},{"name":"storage_class","label":"storage_class","expr_sql":"storage_class","physical_columns":["storage_class"],"is_time":false,"time_granularity":null,"description":null},{"name":"minimum_storage_temp_c","label":"minimum_storage_temp_c","expr_sql":"minimum_storage_temp_c","physical_columns":["minimum_storage_temp_c"],"is_time":false,"time_granularity":null,"description":null},{"name":"maximum_storage_temp_c","label":"maximum_storage_temp_c","expr_sql":"maximum_storage_temp_c","physical_columns":["maximum_storage_temp_c"],"is_time":false,"time_granularity":null,"description":null},{"name":"shelf_life_days","label":"shelf_life_days","expr_sql":"shelf_life_days","physical_columns":["shelf_life_days"],"is_time":false,"time_granularity":null,"description":null},{"name":"sell_by_date_required","label":"sell_by_date_required","expr_sql":"sell_by_date_required","physical_columns":["sell_by_date_required"],"is_time":false,"time_granularity":null,"description":null,"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":false}}]},{"name":"supplier_id","label":"supplier_id","expr_sql":"supplier_id","physical_columns":["supplier_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"standard_unit_price","label":"standard_unit_price","expr_sql":"standard_unit_price","physical_columns":["standard_unit_price"],"is_time":false,"time_granularity":null,"description":null,"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":false}}]},{"name":"standard_unit_cost","label":"standard_unit_cost","expr_sql":"standard_unit_cost","physical_columns":["standard_unit_cost"],"is_time":false,"time_granularity":null,"description":null,"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":false}}]},{"name":"frozen_product","label":"frozen_product","expr_sql":"COALESCE((storage_class = 'FROZEN'), FALSE)","physical_columns":["storage_class"],"is_time":false,"time_granularity":null,"description":"FrozenProduct — A product whose storage class is FROZEN.","custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":true}}]},{"name":"perishable_product","label":"perishable_product","expr_sql":"COALESCE((storage_class = 'PERISHABLE'), FALSE)","physical_columns":["storage_class"],"is_time":false,"time_granularity":null,"description":"PerishableProduct — A product whose storage class is PERISHABLE.","custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":true}}]}]}},{"id":"dataset:sales","kind":"dataset","layer":1,"name":"sales","label":"sales","badges":[{"text":"⏱","tone":"info"}],"detail":{"source_kind":"table","source":"lakeshore_sales","source_sql_pretty":null,"source_tables":["lakeshore_sales"],"primary_key":["sale_id"],"unique_keys":[],"primary_time_dimension":"sale_timestamp","field_count":9,"fields":[{"name":"sale_id","label":"sale_id","expr_sql":"sale_id","physical_columns":["sale_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"store_id","label":"store_id","expr_sql":"store_id","physical_columns":["store_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"product_id","label":"product_id","expr_sql":"product_id","physical_columns":["product_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"sale_timestamp","label":"sale_timestamp","expr_sql":"sale_timestamp","physical_columns":["sale_timestamp"],"is_time":true,"time_granularity":null,"description":null},{"name":"units","label":"units","expr_sql":"units","physical_columns":["units"],"is_time":false,"time_granularity":null,"description":null},{"name":"net_sales_amount","label":"net_sales_amount","expr_sql":"net_sales_amount","physical_columns":["net_sales_amount"],"is_time":false,"time_granularity":null,"description":null},{"name":"cost_amount","label":"cost_amount","expr_sql":"cost_amount","physical_columns":["cost_amount"],"is_time":false,"time_granularity":null,"description":null},{"name":"discount_amount","label":"discount_amount","expr_sql":"discount_amount","physical_columns":["discount_amount"],"is_time":false,"time_granularity":null,"description":null},{"name":"channel","label":"channel","expr_sql":"channel","physical_columns":["channel"],"is_time":false,"time_granularity":null,"description":null}]}},{"id":"dataset:inventory_positions","kind":"dataset","layer":1,"name":"inventory_positions","label":"inventory_positions","badges":[{"text":"Q","tone":"info"}],"detail":{"source_kind":"query","source":"SELECT *, on_hand_quantity \u003c safety_stock_quantity AS below_safety_stock FROM lakeshore_inventory_positions","source_sql_pretty":"SELECT\n  *,\n  on_hand_quantity \u003c safety_stock_quantity AS below_safety_stock\nFROM lakeshore_inventory_positions","source_tables":["lakeshore_inventory_positions"],"primary_key":["store_id","product_id","snapshot_date_time"],"unique_keys":[],"primary_time_dimension":null,"field_count":13,"fields":[{"name":"store_id","label":"store_id","expr_sql":"store_id","physical_columns":["store_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"product_id","label":"product_id","expr_sql":"product_id","physical_columns":["product_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"snapshot_date_time","label":"snapshot_date_time","expr_sql":"snapshot_date_time","physical_columns":["snapshot_date_time"],"is_time":true,"time_granularity":null,"description":null},{"name":"on_hand_quantity","label":"on_hand_quantity","expr_sql":"on_hand_quantity","physical_columns":["on_hand_quantity"],"is_time":false,"time_granularity":null,"description":null},{"name":"safety_stock_quantity","label":"safety_stock_quantity","expr_sql":"safety_stock_quantity","physical_columns":["safety_stock_quantity"],"is_time":false,"time_granularity":null,"description":null},{"name":"below_safety_stock","label":"below_safety_stock","expr_sql":"on_hand_quantity \u003c safety_stock_quantity","physical_columns":["on_hand_quantity","safety_stock_quantity"],"is_time":false,"time_granularity":null,"description":null},{"name":"reorder_point_quantity","label":"reorder_point_quantity","expr_sql":"reorder_point_quantity","physical_columns":["reorder_point_quantity"],"is_time":false,"time_granularity":null,"description":null,"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":false}}]},{"name":"inbound_quantity","label":"inbound_quantity","expr_sql":"inbound_quantity","physical_columns":["inbound_quantity"],"is_time":false,"time_granularity":null,"description":null,"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":false}}]},{"name":"shelf_available_units","label":"shelf_available_units","expr_sql":"shelf_available_units","physical_columns":["shelf_available_units"],"is_time":false,"time_granularity":null,"description":null},{"name":"shelf_capacity_units","label":"shelf_capacity_units","expr_sql":"shelf_capacity_units","physical_columns":["shelf_capacity_units"],"is_time":false,"time_granularity":null,"description":null},{"name":"next_delivery_date_time","label":"next_delivery_date_time","expr_sql":"next_delivery_date_time","physical_columns":["next_delivery_date_time"],"is_time":true,"time_granularity":null,"description":null},{"name":"inventory_status","label":"inventory_status","expr_sql":"inventory_status","physical_columns":["inventory_status"],"is_time":false,"time_granularity":null,"description":null},{"name":"below_safety_stock_position","label":"below_safety_stock_position","expr_sql":"COALESCE((below_safety_stock = TRUE), FALSE)","physical_columns":["below_safety_stock"],"is_time":false,"time_granularity":null,"description":"BelowSafetyStockPosition — A stock position with on-hand quantity below its safety stock quantity.","custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":true}}]}]}},{"id":"dataset:shipments","kind":"dataset","layer":1,"name":"shipments","label":"shipments","badges":[{"text":"Q","tone":"info"}],"detail":{"source_kind":"query","source":"SELECT *, epoch(estimated_arrival) - epoch(scheduled_arrival) \u003e 14400 AS late_replenishment FROM lakeshore_shipments","source_sql_pretty":"SELECT\n  *,\n  EPOCH(estimated_arrival) - EPOCH(scheduled_arrival) \u003e 14400 AS late_replenishment\nFROM lakeshore_shipments","source_tables":["lakeshore_shipments"],"primary_key":["shipment_id"],"unique_keys":[],"primary_time_dimension":null,"field_count":12,"fields":[{"name":"shipment_id","label":"shipment_id","expr_sql":"shipment_id","physical_columns":["shipment_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"from_location_id","label":"from_location_id","expr_sql":"from_location_id","physical_columns":["from_location_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"to_store_id","label":"to_store_id","expr_sql":"to_store_id","physical_columns":["to_store_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"product_id","label":"product_id","expr_sql":"product_id","physical_columns":["product_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"quantity","label":"quantity","expr_sql":"quantity","physical_columns":["quantity"],"is_time":false,"time_granularity":null,"description":null},{"name":"scheduled_arrival","label":"scheduled_arrival","expr_sql":"scheduled_arrival","physical_columns":["scheduled_arrival"],"is_time":true,"time_granularity":null,"description":null},{"name":"estimated_arrival","label":"estimated_arrival","expr_sql":"estimated_arrival","physical_columns":["estimated_arrival"],"is_time":true,"time_granularity":null,"description":null},{"name":"late_replenishment","label":"late_replenishment","expr_sql":"EPOCH(estimated_arrival) - EPOCH(scheduled_arrival) \u003e 14400","physical_columns":["estimated_arrival","scheduled_arrival"],"is_time":false,"time_granularity":null,"description":null},{"name":"status","label":"status","expr_sql":"status","physical_columns":["status"],"is_time":false,"time_granularity":null,"description":null},{"name":"carrier","label":"carrier","expr_sql":"carrier","physical_columns":["carrier"],"is_time":false,"time_granularity":null,"description":null},{"name":"temperature_controlled","label":"temperature_controlled","expr_sql":"temperature_controlled","physical_columns":["temperature_controlled"],"is_time":false,"time_granularity":null,"description":null},{"name":"late_shipment","label":"late_shipment","expr_sql":"COALESCE((late_replenishment = TRUE), FALSE)","physical_columns":["late_replenishment"],"is_time":false,"time_granularity":null,"description":"LateShipment — A shipment whose estimated arrival is more than four hours after scheduled arrival.","custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":true}}]}]}},{"id":"dataset:refrigeration_units","kind":"dataset","layer":1,"name":"refrigeration_units","label":"refrigeration_units","badges":[{"text":"⏱","tone":"info"}],"detail":{"source_kind":"table","source":"lakeshore_refrigeration_units","source_sql_pretty":null,"source_tables":["lakeshore_refrigeration_units"],"primary_key":["unit_id"],"unique_keys":[],"primary_time_dimension":"commissioned_date","field_count":8,"fields":[{"name":"unit_id","label":"unit_id","expr_sql":"unit_id","physical_columns":["unit_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"store_id","label":"store_id","expr_sql":"store_id","physical_columns":["store_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"model","label":"model","expr_sql":"model","physical_columns":["model"],"is_time":false,"time_granularity":null,"description":null},{"name":"zone","label":"zone","expr_sql":"zone","physical_columns":["zone"],"is_time":false,"time_granularity":null,"description":null},{"name":"minimum_safe_temp_c","label":"minimum_safe_temp_c","expr_sql":"minimum_safe_temp_c","physical_columns":["minimum_safe_temp_c"],"is_time":false,"time_granularity":null,"description":null},{"name":"maximum_safe_temp_c","label":"maximum_safe_temp_c","expr_sql":"maximum_safe_temp_c","physical_columns":["maximum_safe_temp_c"],"is_time":false,"time_granularity":null,"description":null},{"name":"commissioned_date","label":"commissioned_date","expr_sql":"commissioned_date","physical_columns":["commissioned_date"],"is_time":true,"time_granularity":null,"description":null},{"name":"active","label":"active","expr_sql":"active","physical_columns":["active"],"is_time":false,"time_granularity":null,"description":null}]}},{"id":"dataset:refrigeration_telemetry","kind":"dataset","layer":1,"name":"refrigeration_telemetry","label":"refrigeration_telemetry","badges":[{"text":"⏱","tone":"info"}],"detail":{"source_kind":"table","source":"lakeshore_refrigeration_telemetry","source_sql_pretty":null,"source_tables":["lakeshore_refrigeration_telemetry"],"primary_key":["telemetry_id"],"unique_keys":[],"primary_time_dimension":"timestamp","field_count":7,"fields":[{"name":"telemetry_id","label":"telemetry_id","expr_sql":"telemetry_id","physical_columns":["telemetry_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"unit_id","label":"unit_id","expr_sql":"unit_id","physical_columns":["unit_id"],"is_time":false,"time_granularity":null,"description":null},{"name":"timestamp","label":"timestamp","expr_sql":"timestamp","physical_columns":["timestamp"],"is_time":true,"time_granularity":null,"description":null},{"name":"temperature_c","label":"temperature_c","expr_sql":"temperature_c","physical_columns":["temperature_c"],"is_time":false,"time_granularity":null,"description":null},{"name":"humidity_pct","label":"humidity_pct","expr_sql":"humidity_pct","physical_columns":["humidity_pct"],"is_time":false,"time_granularity":null,"description":null,"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","is_dimension":false}}]},{"name":"door_open","label":"door_open","expr_sql":"door_open","physical_columns":["door_open"],"is_time":false,"time_granularity":null,"description":null},{"name":"sensor_status","label":"sensor_status","expr_sql":"sensor_status","physical_columns":["sensor_status"],"is_time":false,"time_granularity":null,"description":null}]}},{"id":"metric:net_sales","kind":"metric_atomic","layer":2,"name":"net_sales","label":"net_sales","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Net sales from the embedded Power BI model; amount in sample currency.","expression":"SUM(sales.net_sales_amount)","expression_dialect":"DUCKDB","datasets":["sales"],"physical_columns":["sales.net_sales_amount"],"dimensions":["metric_time","sales.channel","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:sales_cost","kind":"metric_atomic","layer":2,"name":"sales_cost","label":"sales_cost","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Total recorded sales cost in the same sale-line population as net_sales.","expression":"SUM(sales.cost_amount)","expression_dialect":"DUCKDB","datasets":["sales"],"physical_columns":["sales.cost_amount"],"dimensions":["metric_time","sales.channel","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:units_sold","kind":"metric_atomic","layer":2,"name":"units_sold","label":"units_sold","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Units sold from sale lines.","expression":"SUM(sales.units)","expression_dialect":"DUCKDB","datasets":["sales"],"physical_columns":["sales.units"],"dimensions":["metric_time","sales.channel","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:sale_line_count","kind":"metric_atomic","layer":2,"name":"sale_line_count","label":"sale_line_count","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Number of sale lines; sale_id is unique in this sample.","expression":"COUNT(sales.sale_id)","expression_dialect":"DUCKDB","datasets":["sales"],"physical_columns":["sales.sale_id"],"dimensions":["metric_time","sales.channel","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:total_discount","kind":"metric_atomic","layer":2,"name":"total_discount","label":"total_discount","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Discounts recorded on sale lines.","expression":"SUM(sales.discount_amount)","expression_dialect":"DUCKDB","datasets":["sales"],"physical_columns":["sales.discount_amount"],"dimensions":["metric_time","sales.channel","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:shelf_available_units","kind":"metric_atomic","layer":2,"name":"shelf_available_units","label":"shelf_available_units","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Shelf units available at a single inventory snapshot.","expression":"SUM(inventory_positions.shelf_available_units)","expression_dialect":"DUCKDB","datasets":["inventory_positions"],"physical_columns":["inventory_positions.shelf_available_units"],"dimensions":["inventory_positions.below_safety_stock","inventory_positions.below_safety_stock_position","inventory_positions.inventory_status","inventory_positions.next_delivery_date_time","inventory_positions.snapshot_date_time","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:shelf_capacity_units","kind":"metric_atomic","layer":2,"name":"shelf_capacity_units","label":"shelf_capacity_units","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Shelf capacity units at a single inventory snapshot.","expression":"SUM(inventory_positions.shelf_capacity_units)","expression_dialect":"DUCKDB","datasets":["inventory_positions"],"physical_columns":["inventory_positions.shelf_capacity_units"],"dimensions":["inventory_positions.below_safety_stock","inventory_positions.below_safety_stock_position","inventory_positions.inventory_status","inventory_positions.next_delivery_date_time","inventory_positions.snapshot_date_time","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:on_hand_units","kind":"metric_atomic","layer":2,"name":"on_hand_units","label":"on_hand_units","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Units on hand at a single inventory snapshot; do not sum across snapshots.","expression":"SUM(inventory_positions.on_hand_quantity)","expression_dialect":"DUCKDB","datasets":["inventory_positions"],"physical_columns":["inventory_positions.on_hand_quantity"],"dimensions":["inventory_positions.below_safety_stock","inventory_positions.below_safety_stock_position","inventory_positions.inventory_status","inventory_positions.next_delivery_date_time","inventory_positions.snapshot_date_time","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:inventory_position_count","kind":"metric_atomic","layer":2,"name":"inventory_position_count","label":"inventory_position_count","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Number of store-product positions at a single inventory snapshot.","expression":"COUNT(inventory_positions.product_id)","expression_dialect":"DUCKDB","datasets":["inventory_positions"],"physical_columns":["inventory_positions.product_id"],"dimensions":["inventory_positions.below_safety_stock","inventory_positions.below_safety_stock_position","inventory_positions.inventory_status","inventory_positions.next_delivery_date_time","inventory_positions.snapshot_date_time","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:inventory_shortfall_units","kind":"metric_atomic","layer":2,"name":"inventory_shortfall_units","label":"inventory_shortfall_units","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Total units needed to bring below-safety-stock positions up to their safety stock.","expression":"SUM(CASE WHEN inventory_positions.on_hand_quantity \u003c inventory_positions.safety_stock_quantity THEN inventory_positions.safety_stock_quantity - inventory_positions.on_hand_quantity ELSE 0 END)","expression_dialect":"DUCKDB","datasets":["inventory_positions"],"physical_columns":["inventory_positions.on_hand_quantity","inventory_positions.safety_stock_quantity"],"dimensions":["inventory_positions.below_safety_stock","inventory_positions.below_safety_stock_position","inventory_positions.inventory_status","inventory_positions.next_delivery_date_time","inventory_positions.snapshot_date_time","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:shipment_count","kind":"metric_atomic","layer":2,"name":"shipment_count","label":"shipment_count","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Count of shipment records.","expression":"COUNT(shipments.shipment_id)","expression_dialect":"DUCKDB","datasets":["shipments"],"physical_columns":["shipments.shipment_id"],"dimensions":["shipments.carrier","shipments.estimated_arrival","shipments.late_replenishment","shipments.late_shipment","shipments.scheduled_arrival","shipments.status","shipments.temperature_controlled","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:shipped_units","kind":"metric_atomic","layer":2,"name":"shipped_units","label":"shipped_units","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Sum of shipment quantities across shipment records.","expression":"SUM(shipments.quantity)","expression_dialect":"DUCKDB","datasets":["shipments"],"physical_columns":["shipments.quantity"],"dimensions":["shipments.carrier","shipments.estimated_arrival","shipments.late_replenishment","shipments.late_shipment","shipments.scheduled_arrival","shipments.status","shipments.temperature_controlled","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:telemetry_reading_count","kind":"metric_atomic","layer":2,"name":"telemetry_reading_count","label":"telemetry_reading_count","badges":[],"detail":{"kind":"aggregate","tier":"atomic","description":"Number of five-minute refrigeration telemetry records.","expression":"COUNT(refrigeration_telemetry.telemetry_id)","expression_dialect":"DUCKDB","datasets":["refrigeration_telemetry"],"physical_columns":["refrigeration_telemetry.telemetry_id"],"dimensions":["metric_time","refrigeration_telemetry.door_open","refrigeration_telemetry.sensor_status","refrigeration_telemetry.temperature_c","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","refrigeration_units.active","refrigeration_units.commissioned_date","refrigeration_units.maximum_safe_temp_c","refrigeration_units.minimum_safe_temp_c","refrigeration_units.model","refrigeration_units.zone"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":null,"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:gross_margin_amount","kind":"metric_derived","layer":3,"name":"gross_margin_amount","label":"gross_margin_amount","badges":[{"text":"EXPR","tone":"neutral"}],"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","derive":{"type":"compose","expr":"net_sales - sales_cost"}}}],"detail":{"kind":"expression","tier":"derived","description":"Net sales less recorded cost; same basis as the Power BI gross-margin measure.","expression":"SUM(sales.net_sales_amount) - SUM(sales.cost_amount)","expression_dialect":"DUCKDB","datasets":["sales"],"physical_columns":["sales.net_sales_amount","sales.cost_amount"],"dimensions":["metric_time","sales.channel","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":{"family":"compose","expr":"net_sales - sales_cost","members":[{"metric":"net_sales","coefficient":1.0},{"metric":"sales_cost","coefficient":-1.0}],"linear":true,"conformed_dimensions":["locations.city","locations.country","locations.distribution_center","locations.location_id","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","metric_time","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_id","products.product_name","products.sell_by_date_required","products.shelf_life_days","products.standard_unit_cost","products.standard_unit_price","products.storage_class","products.subcategory","products.supplier_id","sales.channel","sales.cost_amount","sales.discount_amount","sales.net_sales_amount","sales.product_id","sales.sale_id","sales.sale_timestamp","sales.store_id","sales.units","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.service_level_target_pct","suppliers.supplier_id","suppliers.supplier_name"]},"semantics":{"shape":{"linear":{"homogeneous":true}},"additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:gross_margin_ratio","kind":"metric_derived","layer":3,"name":"gross_margin_ratio","label":"gross_margin_ratio","badges":[{"text":"EXPR","tone":"neutral"}],"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","derive":{"type":"compose","expr":"gross_margin_amount / NULLIF(net_sales, 0)"}}}],"detail":{"kind":"expression","tier":"derived","description":"Gross margin divided by net sales (0-1); matches Power BI Gross Margin %.","expression":"(SUM(sales.net_sales_amount) - SUM(sales.cost_amount)) / NULLIF(SUM(sales.net_sales_amount), 0)","expression_dialect":"DUCKDB","datasets":["sales"],"physical_columns":["sales.net_sales_amount","sales.cost_amount"],"dimensions":["metric_time","sales.channel","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":{"family":"compose","expr":"gross_margin_amount / NULLIF(net_sales, 0)","members":[{"metric":"net_sales"},{"metric":"sales_cost"}],"linear":false,"conformed_dimensions":["locations.city","locations.country","locations.distribution_center","locations.location_id","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","metric_time","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_id","products.product_name","products.sell_by_date_required","products.shelf_life_days","products.standard_unit_cost","products.standard_unit_price","products.storage_class","products.subcategory","products.supplier_id","sales.channel","sales.cost_amount","sales.discount_amount","sales.net_sales_amount","sales.product_id","sales.sale_id","sales.sale_timestamp","sales.store_id","sales.units","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.service_level_target_pct","suppliers.supplier_id","suppliers.supplier_name"]},"semantics":{"shape":"nonlinear","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:on_shelf_availability_ratio","kind":"metric_derived","layer":3,"name":"on_shelf_availability_ratio","label":"on_shelf_availability_ratio","badges":[{"text":"EXPR","tone":"neutral"}],"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","derive":{"type":"compose","expr":"1.0 * shelf_available_units / NULLIF(shelf_capacity_units, 0)"}}}],"detail":{"kind":"expression","tier":"derived","description":"Available shelf units divided by total shelf capacity (0-1), at a single inventory snapshot.","expression":"1.0 * SUM(inventory_positions.shelf_available_units) / NULLIF(SUM(inventory_positions.shelf_capacity_units), 0)","expression_dialect":"DUCKDB","datasets":["inventory_positions"],"physical_columns":["inventory_positions.shelf_available_units","inventory_positions.shelf_capacity_units"],"dimensions":["inventory_positions.below_safety_stock","inventory_positions.below_safety_stock_position","inventory_positions.inventory_status","inventory_positions.next_delivery_date_time","inventory_positions.snapshot_date_time","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":{"family":"compose","expr":"1.0 * shelf_available_units / NULLIF(shelf_capacity_units, 0)","members":[{"metric":"shelf_available_units"},{"metric":"shelf_capacity_units"}],"linear":false,"conformed_dimensions":["inventory_positions.below_safety_stock","inventory_positions.below_safety_stock_position","inventory_positions.inbound_quantity","inventory_positions.inventory_status","inventory_positions.next_delivery_date_time","inventory_positions.on_hand_quantity","inventory_positions.product_id","inventory_positions.reorder_point_quantity","inventory_positions.safety_stock_quantity","inventory_positions.shelf_available_units","inventory_positions.shelf_capacity_units","inventory_positions.snapshot_date_time","inventory_positions.store_id","locations.city","locations.country","locations.distribution_center","locations.location_id","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_id","products.product_name","products.sell_by_date_required","products.shelf_life_days","products.standard_unit_cost","products.standard_unit_price","products.storage_class","products.subcategory","products.supplier_id","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.service_level_target_pct","suppliers.supplier_id","suppliers.supplier_name"]},"semantics":{"shape":"nonlinear","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:below_safety_stock_positions","kind":"metric_derived","layer":3,"name":"below_safety_stock_positions","label":"below_safety_stock_positions","badges":[],"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","derive":{"type":"filter","base":"inventory_position_count","where":"inventory_positions.below_safety_stock = TRUE"}}}],"detail":{"kind":"aggregate","tier":"derived","description":"Store-product positions where on-hand is below safety stock; avoids contradictory source status code.","expression":"COUNT(CASE WHEN inventory_positions.below_safety_stock = TRUE THEN 1 END)","expression_dialect":"DUCKDB","datasets":["inventory_positions"],"physical_columns":["inventory_positions.on_hand_quantity","inventory_positions.safety_stock_quantity"],"dimensions":["inventory_positions.below_safety_stock","inventory_positions.below_safety_stock_position","inventory_positions.inventory_status","inventory_positions.next_delivery_date_time","inventory_positions.snapshot_date_time","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","products.brand","products.category","products.frozen_product","products.maximum_storage_temp_c","products.minimum_storage_temp_c","products.perishable_product","products.product_name","products.shelf_life_days","products.storage_class","products.subcategory","suppliers.active","suppliers.country","suppliers.primary_contact_role","suppliers.supplier_name"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":{"family":"filter","base":"inventory_position_count","predicate":"inventory_positions.below_safety_stock = TRUE","subset_of":"inventory_position_count","linear":false},"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}},{"id":"metric:above_safe_temp_readings","kind":"metric_derived","layer":3,"name":"above_safe_temp_readings","label":"above_safe_temp_readings","badges":[],"custom_extensions":[{"vendor_name":"DATUS","data":{"v":"1.14","derive":{"type":"filter","base":"telemetry_reading_count","where":"refrigeration_telemetry.temperature_c \u003e refrigeration_units.maximum_safe_temp_c"}}}],"detail":{"kind":"aggregate","tier":"derived","description":"Readings above their refrigeration unit's safe maximum; counts readings, not incidents.","expression":"COUNT(CASE WHEN refrigeration_telemetry.temperature_c \u003e refrigeration_units.maximum_safe_temp_c THEN refrigeration_telemetry.telemetry_id END)","expression_dialect":"DUCKDB","datasets":["refrigeration_telemetry"],"physical_columns":["refrigeration_telemetry.temperature_c","refrigeration_telemetry.maximum_safe_temp_c","refrigeration_telemetry.telemetry_id"],"dimensions":["metric_time","refrigeration_telemetry.door_open","refrigeration_telemetry.sensor_status","refrigeration_telemetry.temperature_c","locations.city","locations.country","locations.distribution_center","locations.location_type","locations.name","locations.operating_status","locations.priority_tier","locations.region","locations.selling_area_sq_ft","locations.state_province","locations.storage_capacity_pallets","locations.store","refrigeration_units.active","refrigeration_units.commissioned_date","refrigeration_units.maximum_safe_temp_c","refrigeration_units.minimum_safe_temp_c","refrigeration_units.model","refrigeration_units.zone"],"time_dimension":null,"fill_nulls_with":null,"params":null,"window":null,"derive":{"family":"filter","base":"telemetry_reading_count","predicate":"refrigeration_telemetry.temperature_c \u003e refrigeration_units.maximum_safe_temp_c","subset_of":"telemetry_reading_count","linear":false},"semantics":{"shape":"identity","additive":true,"attribution":{"metrics":{"supported":true},"dimensions":{"supported":true}}}}}],"edges":[{"id":"reads_table:table:lakeshore_locations-\u003edataset:locations","kind":"reads_table","source":"table:lakeshore_locations","target":"dataset:locations","via":"source"},{"id":"reads_table:table:lakeshore_suppliers-\u003edataset:suppliers","kind":"reads_table","source":"table:lakeshore_suppliers","target":"dataset:suppliers","via":"source"},{"id":"reads_table:table:lakeshore_products-\u003edataset:products","kind":"reads_table","source":"table:lakeshore_products","target":"dataset:products","via":"source"},{"id":"reads_table:table:lakeshore_sales-\u003edataset:sales","kind":"reads_table","source":"table:lakeshore_sales","target":"dataset:sales","via":"source"},{"id":"reads_table:table:lakeshore_inventory_positions-\u003edataset:inventory_positions","kind":"reads_table","source":"table:lakeshore_inventory_positions","target":"dataset:inventory_positions","via":"source_sql"},{"id":"reads_table:table:lakeshore_shipments-\u003edataset:shipments","kind":"reads_table","source":"table:lakeshore_shipments","target":"dataset:shipments","via":"source_sql"},{"id":"reads_table:table:lakeshore_refrigeration_units-\u003edataset:refrigeration_units","kind":"reads_table","source":"table:lakeshore_refrigeration_units","target":"dataset:refrigeration_units","via":"source"},{"id":"reads_table:table:lakeshore_refrigeration_telemetry-\u003edataset:refrigeration_telemetry","kind":"reads_table","source":"table:lakeshore_refrigeration_telemetry","target":"dataset:refrigeration_telemetry","via":"source"},{"id":"join:products_to_suppliers","kind":"join","source":"dataset:products","target":"dataset:suppliers","name":"products_to_suppliers","join_kind":"left","column_pairs":[["supplier_id","supplier_id"]],"cardinality":"many_to_one"},{"id":"join:sales_to_products","kind":"join","source":"dataset:sales","target":"dataset:products","name":"sales_to_products","join_kind":"left","column_pairs":[["product_id","product_id"]],"cardinality":"many_to_one"},{"id":"join:sales_to_stores","kind":"join","source":"dataset:sales","target":"dataset:locations","name":"sales_to_stores","join_kind":"left","column_pairs":[["store_id","location_id"]],"cardinality":"many_to_one"},{"id":"join:inventory_to_products","kind":"join","source":"dataset:inventory_positions","target":"dataset:products","name":"inventory_to_products","join_kind":"left","column_pairs":[["product_id","product_id"]],"cardinality":"many_to_one"},{"id":"join:inventory_to_stores","kind":"join","source":"dataset:inventory_positions","target":"dataset:locations","name":"inventory_to_stores","join_kind":"left","column_pairs":[["store_id","location_id"]],"cardinality":"many_to_one"},{"id":"join:shipments_to_products","kind":"join","source":"dataset:shipments","target":"dataset:products","name":"shipments_to_products","join_kind":"left","column_pairs":[["product_id","product_id"]],"cardinality":"many_to_one"},{"id":"join:shipments_to_origins","kind":"join","source":"dataset:shipments","target":"dataset:locations","name":"shipments_to_origins","join_kind":"left","column_pairs":[["from_location_id","location_id"]],"cardinality":"many_to_one"},{"id":"join:shipments_to_destinations","kind":"join","source":"dataset:shipments","target":"dataset:locations","name":"shipments_to_destinations","join_kind":"left","column_pairs":[["to_store_id","location_id"]],"cardinality":"many_to_one"},{"id":"join:units_to_stores","kind":"join","source":"dataset:refrigeration_units","target":"dataset:locations","name":"units_to_stores","join_kind":"left","column_pairs":[["store_id","location_id"]],"cardinality":"many_to_one"},{"id":"join:telemetry_to_units","kind":"join","source":"dataset:refrigeration_telemetry","target":"dataset:refrigeration_units","name":"telemetry_to_units","join_kind":"left","column_pairs":[["unit_id","unit_id"]],"cardinality":"many_to_one"},{"id":"aggregates:dataset:sales-\u003emetric:net_sales","kind":"aggregates","source":"dataset:sales","target":"metric:net_sales"},{"id":"aggregates:dataset:sales-\u003emetric:sales_cost","kind":"aggregates","source":"dataset:sales","target":"metric:sales_cost"},{"id":"aggregates:dataset:sales-\u003emetric:units_sold","kind":"aggregates","source":"dataset:sales","target":"metric:units_sold"},{"id":"aggregates:dataset:sales-\u003emetric:sale_line_count","kind":"aggregates","source":"dataset:sales","target":"metric:sale_line_count"},{"id":"aggregates:dataset:sales-\u003emetric:total_discount","kind":"aggregates","source":"dataset:sales","target":"metric:total_discount"},{"id":"aggregates:dataset:inventory_positions-\u003emetric:shelf_available_units","kind":"aggregates","source":"dataset:inventory_positions","target":"metric:shelf_available_units"},{"id":"aggregates:dataset:inventory_positions-\u003emetric:shelf_capacity_units","kind":"aggregates","source":"dataset:inventory_positions","target":"metric:shelf_capacity_units"},{"id":"aggregates:dataset:inventory_positions-\u003emetric:on_hand_units","kind":"aggregates","source":"dataset:inventory_positions","target":"metric:on_hand_units"},{"id":"aggregates:dataset:inventory_positions-\u003emetric:inventory_position_count","kind":"aggregates","source":"dataset:inventory_positions","target":"metric:inventory_position_count"},{"id":"aggregates:dataset:inventory_positions-\u003emetric:inventory_shortfall_units","kind":"aggregates","source":"dataset:inventory_positions","target":"metric:inventory_shortfall_units"},{"id":"aggregates:dataset:shipments-\u003emetric:shipment_count","kind":"aggregates","source":"dataset:shipments","target":"metric:shipment_count"},{"id":"aggregates:dataset:shipments-\u003emetric:shipped_units","kind":"aggregates","source":"dataset:shipments","target":"metric:shipped_units"},{"id":"aggregates:dataset:refrigeration_telemetry-\u003emetric:telemetry_reading_count","kind":"aggregates","source":"dataset:refrigeration_telemetry","target":"metric:telemetry_reading_count"},{"id":"derive_base:metric:inventory_position_count-\u003emetric:below_safety_stock_positions","kind":"derive_base","source":"metric:inventory_position_count","target":"metric:below_safety_stock_positions","predicate":"inventory_positions.below_safety_stock = TRUE"},{"id":"derive_base:metric:telemetry_reading_count-\u003emetric:above_safe_temp_readings","kind":"derive_base","source":"metric:telemetry_reading_count","target":"metric:above_safe_temp_readings","predicate":"refrigeration_telemetry.temperature_c \u003e refrigeration_units.maximum_safe_temp_c"},{"id":"compose_member:metric:net_sales-\u003emetric:gross_margin_amount#0","kind":"compose_member","source":"metric:net_sales","target":"metric:gross_margin_amount","coefficient":1.0,"label":null,"ordinal":0},{"id":"compose_member:metric:sales_cost-\u003emetric:gross_margin_amount#1","kind":"compose_member","source":"metric:sales_cost","target":"metric:gross_margin_amount","coefficient":-1.0,"label":null,"ordinal":1},{"id":"compose_member:metric:gross_margin_amount-\u003emetric:gross_margin_ratio#0","kind":"compose_member","source":"metric:gross_margin_amount","target":"metric:gross_margin_ratio","coefficient":null,"label":null,"ordinal":0},{"id":"compose_member:metric:net_sales-\u003emetric:gross_margin_ratio#1","kind":"compose_member","source":"metric:net_sales","target":"metric:gross_margin_ratio","coefficient":null,"label":null,"ordinal":1},{"id":"compose_member:metric:shelf_available_units-\u003emetric:on_shelf_availability_ratio#0","kind":"compose_member","source":"metric:shelf_available_units","target":"metric:on_shelf_availability_ratio","coefficient":null,"label":null,"ordinal":0},{"id":"compose_member:metric:shelf_capacity_units-\u003emetric:on_shelf_availability_ratio#1","kind":"compose_member","source":"metric:shelf_capacity_units","target":"metric:on_shelf_availability_ratio","coefficient":null,"label":null,"ordinal":1}],"ontology":{"name":"LakeshoreRetail","description":"Business concepts for the Microsoft Lakeshore Retail sample: where goods are sold, stocked, replenished, and monitored for refrigeration conditions.","nodes":[{"id":"concept:Location","kind":"entity","name":"Location","label":"Location","description":"A physical store or distribution center.","mapping":"table","dataset":"locations","key_columns":["location_id"],"identity":["id"],"properties":[{"name":"id","concept":"LocationId","base":"String","field":"locations.location_id","is_time":false,"derived":false},{"name":"name","concept":"String","base":"String","field":"locations.name","is_time":false,"derived":false},{"name":"region","concept":"String","base":"String","field":"locations.region","is_time":false,"derived":false},{"name":"location_type","concept":"String","base":"String","field":"locations.location_type","is_time":false,"derived":false},{"name":"priority_tier","concept":"String","base":"String","field":"locations.priority_tier","is_time":false,"derived":false}]},{"id":"concept:Supplier","kind":"entity","name":"Supplier","label":"Supplier","description":"A supplier responsible for a product.","mapping":"table","dataset":"suppliers","key_columns":["supplier_id"],"identity":["id"],"properties":[{"name":"id","concept":"SupplierId","base":"String","field":"suppliers.supplier_id","is_time":false,"derived":false},{"name":"name","concept":"String","base":"String","field":"suppliers.supplier_name","is_time":false,"derived":false}]},{"id":"concept:Product","kind":"entity","name":"Product","label":"Product","description":"A sellable item; storage class distinguishes frozen, perishable and ambient goods.","mapping":"table","dataset":"products","key_columns":["product_id"],"identity":["id"],"properties":[{"name":"id","concept":"ProductId","base":"String","field":"products.product_id","is_time":false,"derived":false},{"name":"name","concept":"String","base":"String","field":"products.product_name","is_time":false,"derived":false},{"name":"category","concept":"String","base":"String","field":"products.category","is_time":false,"derived":false},{"name":"storage_class","concept":"String","base":"String","field":"products.storage_class","is_time":false,"derived":false}]},{"id":"concept:Sale","kind":"entity","name":"Sale","label":"Sale","description":"One sale line at a store for one product.","mapping":"table","dataset":"sales","key_columns":["sale_id"],"identity":["id"],"properties":[{"name":"id","concept":"SaleId","base":"String","field":"sales.sale_id","is_time":false,"derived":false},{"name":"sold_at","concept":"DateTime","base":"DateTime","field":"sales.sale_timestamp","is_time":true,"derived":false},{"name":"net_amount","concept":"Decimal","base":"Decimal","field":"sales.net_sales_amount","is_time":false,"derived":false}]},{"id":"concept:InventoryPosition","kind":"entity","name":"InventoryPosition","label":"InventoryPosition","description":"Store-product stock position at one snapshot time; a position is not a sale.","mapping":"table","dataset":"inventory_positions","key_columns":["store_id","product_id","snapshot_date_time"],"identity":["store_id","product_id","snapshot_at"],"properties":[{"name":"store_id","concept":"LocationId","base":"String","field":"inventory_positions.store_id","is_time":false,"derived":false},{"name":"product_id","concept":"ProductId","base":"String","field":"inventory_positions.product_id","is_time":false,"derived":false},{"name":"snapshot_at","concept":"DateTime","base":"DateTime","field":"inventory_positions.snapshot_date_time","is_time":true,"derived":false},{"name":"on_hand_quantity","concept":"Integer","base":"Integer","field":"inventory_positions.on_hand_quantity","is_time":false,"derived":false},{"name":"safety_stock_quantity","concept":"Integer","base":"Integer","field":"inventory_positions.safety_stock_quantity","is_time":false,"derived":false},{"name":"below_safety_stock","concept":"Boolean","base":"Boolean","field":"inventory_positions.below_safety_stock","is_time":false,"derived":false},{"name":"shelf_available_units","concept":"Integer","base":"Integer","field":"inventory_positions.shelf_available_units","is_time":false,"derived":false},{"name":"shelf_capacity_units","concept":"Integer","base":"Integer","field":"inventory_positions.shelf_capacity_units","is_time":false,"derived":false}]},{"id":"concept:Shipment","kind":"entity","name":"Shipment","label":"Shipment","description":"One inbound replenishment shipment from a distribution center to a store.","mapping":"table","dataset":"shipments","key_columns":["shipment_id"],"identity":["id"],"properties":[{"name":"id","concept":"ShipmentId","base":"String","field":"shipments.shipment_id","is_time":false,"derived":false},{"name":"scheduled_arrival","concept":"DateTime","base":"DateTime","field":"shipments.scheduled_arrival","is_time":true,"derived":false},{"name":"estimated_arrival","concept":"DateTime","base":"DateTime","field":"shipments.estimated_arrival","is_time":true,"derived":false},{"name":"late_replenishment","concept":"Boolean","base":"Boolean","field":"shipments.late_replenishment","is_time":false,"derived":false}]},{"id":"concept:RefrigerationUnit","kind":"entity","name":"RefrigerationUnit","label":"RefrigerationUnit","description":"Refrigeration equipment assigned to a store.","mapping":"table","dataset":"refrigeration_units","key_columns":["unit_id"],"identity":["id"],"properties":[{"name":"id","concept":"RefrigerationUnitId","base":"String","field":"refrigeration_units.unit_id","is_time":false,"derived":false},{"name":"maximum_safe_temp_c","concept":"Decimal","base":"Decimal","field":"refrigeration_units.maximum_safe_temp_c","is_time":false,"derived":false}]},{"id":"concept:RefrigerationReading","kind":"entity","name":"RefrigerationReading","label":"RefrigerationReading","description":"One timestamped temperature reading from a refrigeration unit.","mapping":"table","dataset":"refrigeration_telemetry","key_columns":["telemetry_id"],"identity":["id"],"properties":[{"name":"id","concept":"ReadingId","base":"String","field":"refrigeration_telemetry.telemetry_id","is_time":false,"derived":false},{"name":"observed_at","concept":"DateTime","base":"DateTime","field":"refrigeration_telemetry.timestamp","is_time":true,"derived":false},{"name":"temperature_c","concept":"Decimal","base":"Decimal","field":"refrigeration_telemetry.temperature_c","is_time":false,"derived":false}]},{"id":"concept:Store","kind":"entity","name":"Store","label":"Store","description":"A retail location where products are sold and stocked.","mapping":"table","dataset":"locations","key_columns":["location_id"],"identity":["id"],"properties":[{"name":"id","concept":"LocationId","base":"String","field":"locations.location_id","is_time":false,"derived":false},{"name":"name","concept":"String","base":"String","field":"locations.name","is_time":false,"derived":false},{"name":"region","concept":"String","base":"String","field":"locations.region","is_time":false,"derived":false},{"name":"location_type","concept":"String","base":"String","field":"locations.location_type","is_time":false,"derived":false},{"name":"priority_tier","concept":"String","base":"String","field":"locations.priority_tier","is_time":false,"derived":false}],"subtype_of":"Location"},{"id":"concept:DistributionCenter","kind":"entity","name":"DistributionCenter","label":"DistributionCenter","description":"A distribution center that originates shipments.","mapping":"table","dataset":"locations","key_columns":["location_id"],"identity":["id"],"properties":[{"name":"id","concept":"LocationId","base":"String","field":"locations.location_id","is_time":false,"derived":false},{"name":"name","concept":"String","base":"String","field":"locations.name","is_time":false,"derived":false},{"name":"region","concept":"String","base":"String","field":"locations.region","is_time":false,"derived":false},{"name":"location_type","concept":"String","base":"String","field":"locations.location_type","is_time":false,"derived":false},{"name":"priority_tier","concept":"String","base":"String","field":"locations.priority_tier","is_time":false,"derived":false}],"subtype_of":"Location"},{"id":"concept:FrozenProduct","kind":"entity","name":"FrozenProduct","label":"FrozenProduct","description":"A product whose storage class is FROZEN.","mapping":"table","dataset":"products","key_columns":["product_id"],"identity":["id"],"properties":[{"name":"id","concept":"ProductId","base":"String","field":"products.product_id","is_time":false,"derived":false},{"name":"name","concept":"String","base":"String","field":"products.product_name","is_time":false,"derived":false},{"name":"category","concept":"String","base":"String","field":"products.category","is_time":false,"derived":false},{"name":"storage_class","concept":"String","base":"String","field":"products.storage_class","is_time":false,"derived":false}],"subtype_of":"Product"},{"id":"concept:PerishableProduct","kind":"entity","name":"PerishableProduct","label":"PerishableProduct","description":"A product whose storage class is PERISHABLE.","mapping":"table","dataset":"products","key_columns":["product_id"],"identity":["id"],"properties":[{"name":"id","concept":"ProductId","base":"String","field":"products.product_id","is_time":false,"derived":false},{"name":"name","concept":"String","base":"String","field":"products.product_name","is_time":false,"derived":false},{"name":"category","concept":"String","base":"String","field":"products.category","is_time":false,"derived":false},{"name":"storage_class","concept":"String","base":"String","field":"products.storage_class","is_time":false,"derived":false}],"subtype_of":"Product"},{"id":"concept:BelowSafetyStockPosition","kind":"entity","name":"BelowSafetyStockPosition","label":"BelowSafetyStockPosition","description":"A stock position with on-hand quantity below its safety stock quantity.","mapping":"table","dataset":"inventory_positions","key_columns":["store_id","product_id","snapshot_date_time"],"identity":["store_id","product_id","snapshot_at"],"properties":[{"name":"store_id","concept":"LocationId","base":"String","field":"inventory_positions.store_id","is_time":false,"derived":false},{"name":"product_id","concept":"ProductId","base":"String","field":"inventory_positions.product_id","is_time":false,"derived":false},{"name":"snapshot_at","concept":"DateTime","base":"DateTime","field":"inventory_positions.snapshot_date_time","is_time":true,"derived":false},{"name":"on_hand_quantity","concept":"Integer","base":"Integer","field":"inventory_positions.on_hand_quantity","is_time":false,"derived":false},{"name":"safety_stock_quantity","concept":"Integer","base":"Integer","field":"inventory_positions.safety_stock_quantity","is_time":false,"derived":false},{"name":"below_safety_stock","concept":"Boolean","base":"Boolean","field":"inventory_positions.below_safety_stock","is_time":false,"derived":false},{"name":"shelf_available_units","concept":"Integer","base":"Integer","field":"inventory_positions.shelf_available_units","is_time":false,"derived":false},{"name":"shelf_capacity_units","concept":"Integer","base":"Integer","field":"inventory_positions.shelf_capacity_units","is_time":false,"derived":false}],"subtype_of":"InventoryPosition"},{"id":"concept:LateShipment","kind":"entity","name":"LateShipment","label":"LateShipment","description":"A shipment whose estimated arrival is more than four hours after scheduled arrival.","mapping":"table","dataset":"shipments","key_columns":["shipment_id"],"identity":["id"],"properties":[{"name":"id","concept":"ShipmentId","base":"String","field":"shipments.shipment_id","is_time":false,"derived":false},{"name":"scheduled_arrival","concept":"DateTime","base":"DateTime","field":"shipments.scheduled_arrival","is_time":true,"derived":false},{"name":"estimated_arrival","concept":"DateTime","base":"DateTime","field":"shipments.estimated_arrival","is_time":true,"derived":false},{"name":"late_replenishment","concept":"Boolean","base":"Boolean","field":"shipments.late_replenishment","is_time":false,"derived":false}],"subtype_of":"Shipment"}],"edges":[{"id":"mapping:dataset:locations-\u003econcept:Location","kind":"mapping","source":"dataset:locations","target":"concept:Location","via":"identity"},{"id":"mapping:dataset:suppliers-\u003econcept:Supplier","kind":"mapping","source":"dataset:suppliers","target":"concept:Supplier","via":"identity"},{"id":"mapping:dataset:products-\u003econcept:Product","kind":"mapping","source":"dataset:products","target":"concept:Product","via":"identity"},{"id":"mapping:dataset:sales-\u003econcept:Sale","kind":"mapping","source":"dataset:sales","target":"concept:Sale","via":"identity"},{"id":"mapping:dataset:inventory_positions-\u003econcept:InventoryPosition","kind":"mapping","source":"dataset:inventory_positions","target":"concept:InventoryPosition","via":"identity"},{"id":"mapping:dataset:shipments-\u003econcept:Shipment","kind":"mapping","source":"dataset:shipments","target":"concept:Shipment","via":"identity"},{"id":"mapping:dataset:refrigeration_units-\u003econcept:RefrigerationUnit","kind":"mapping","source":"dataset:refrigeration_units","target":"concept:RefrigerationUnit","via":"identity"},{"id":"mapping:dataset:refrigeration_telemetry-\u003econcept:RefrigerationReading","kind":"mapping","source":"dataset:refrigeration_telemetry","target":"concept:RefrigerationReading","via":"identity"},{"id":"relationship:Product.supplied_by","kind":"relationship","source":"concept:Product","target":"concept:Supplier","name":"supplied_by","role":"supplied_by","multiplicity":"ManyToOne","description":"{Product} is supplied by {Supplier}","realized_by":["join:products_to_suppliers"],"no_join":false},{"id":"relationship:Sale.occurs_at","kind":"relationship","source":"concept:Sale","target":"concept:Store","name":"occurs_at","role":"occurs_at","multiplicity":"ManyToOne","description":"{Sale} occurs at {Store}","realized_by":["join:sales_to_stores"],"no_join":false},{"id":"relationship:Sale.for_product","kind":"relationship","source":"concept:Sale","target":"concept:Product","name":"for_product","role":"for_product","multiplicity":"ManyToOne","description":"{Sale} is for {Product}","realized_by":["join:sales_to_products"],"no_join":false},{"id":"relationship:InventoryPosition.stocked_at","kind":"relationship","source":"concept:InventoryPosition","target":"concept:Store","name":"stocked_at","role":"stocked_at","multiplicity":"ManyToOne","description":"{InventoryPosition} is stocked at {Store}","realized_by":["join:inventory_to_stores"],"no_join":false},{"id":"relationship:InventoryPosition.for_product","kind":"relationship","source":"concept:InventoryPosition","target":"concept:Product","name":"for_product","role":"for_product","multiplicity":"ManyToOne","description":"{InventoryPosition} records stock for {Product}","realized_by":["join:inventory_to_products"],"no_join":false},{"id":"relationship:Shipment.originates_at","kind":"relationship","source":"concept:Shipment","target":"concept:DistributionCenter","name":"originates_at","role":"originates_at","multiplicity":"ManyToOne","description":"{Shipment} originates at {DistributionCenter}","realized_by":["join:shipments_to_origins"],"no_join":false},{"id":"relationship:Shipment.delivers_to","kind":"relationship","source":"concept:Shipment","target":"concept:Store","name":"delivers_to","role":"delivers_to","multiplicity":"ManyToOne","description":"{Shipment} delivers to {Store}","realized_by":["join:shipments_to_destinations"],"no_join":false},{"id":"relationship:Shipment.contains_product","kind":"relationship","source":"concept:Shipment","target":"concept:Product","name":"contains_product","role":"contains_product","multiplicity":"ManyToOne","description":"{Shipment} replenishes {Product}","realized_by":["join:shipments_to_products"],"no_join":false},{"id":"relationship:RefrigerationUnit.operates_at","kind":"relationship","source":"concept:RefrigerationUnit","target":"concept:Store","name":"operates_at","role":"operates_at","multiplicity":"ManyToOne","description":"{RefrigerationUnit} operates at {Store}","realized_by":["join:units_to_stores"],"no_join":false},{"id":"relationship:RefrigerationReading.observed_on","kind":"relationship","source":"concept:RefrigerationReading","target":"concept:RefrigerationUnit","name":"observed_on","role":"observed_on","multiplicity":"ManyToOne","description":"{RefrigerationReading} was observed on {RefrigerationUnit}","realized_by":["join:telemetry_to_units"],"no_join":false},{"id":"subtype:Store-\u003eLocation","kind":"subtype","source":"concept:Store","target":"concept:Location","rule":"Location.location_type == 'STORE'","flag":"locations.store"},{"id":"subtype:DistributionCenter-\u003eLocation","kind":"subtype","source":"concept:DistributionCenter","target":"concept:Location","rule":"Location.location_type == 'DC'","flag":"locations.distribution_center"},{"id":"subtype:FrozenProduct-\u003eProduct","kind":"subtype","source":"concept:FrozenProduct","target":"concept:Product","rule":"Product.storage_class == 'FROZEN'","flag":"products.frozen_product"},{"id":"subtype:PerishableProduct-\u003eProduct","kind":"subtype","source":"concept:PerishableProduct","target":"concept:Product","rule":"Product.storage_class == 'PERISHABLE'","flag":"products.perishable_product"},{"id":"subtype:BelowSafetyStockPosition-\u003eInventoryPosition","kind":"subtype","source":"concept:BelowSafetyStockPosition","target":"concept:InventoryPosition","rule":"InventoryPosition.below_safety_stock == true","flag":"inventory_positions.below_safety_stock_position"},{"id":"subtype:LateShipment-\u003eShipment","kind":"subtype","source":"concept:LateShipment","target":"concept:Shipment","rule":"Shipment.late_replenishment == true","flag":"shipments.late_shipment"}]}}</script>
+<script>
+(() => {
+'use strict';
+const G = JSON.parse(document.getElementById('graph').textContent);
+const ONT = G.ontology || null;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+// Defined up here because the header below writes markup: a `const` is in
+// its temporal dead zone until its own line runs.
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---- model -------------------------------------------------------------
+// One index over both the plain projection and the overlay, so hover, the
+// detail panel and the filter never care which half a node came from.
+const nodes = new Map();
+G.nodes.forEach(n => nodes.set(n.id, { ...n, side: 'v2' }));
+if (ONT) ONT.nodes.forEach(n => nodes.set(n.id, { ...n, side: 'ont', layer: -1 }));
+const edges = G.edges.map(e => ({ ...e, side: 'v2' }))
+  .concat(ONT ? ONT.edges.map(e => ({ ...e, side: 'ont' })) : [])
+  // The grain of an ontology-derived metric is semantics, so the contract
+  // keeps it on the metric node. Drawn here as an edge anyway: it is the
+  // one thing that separates two metrics with identical SQL, and a reader
+  // has to see it. Derived, not part of `ontology.edges`.
+  .concat(G.nodes.flatMap(n => {
+    const c = n.concept;
+    if (!c || !c.group_by) return [];
+    return [{
+      id: `grain:concept:${c.group_by}->${n.id}`, kind: 'grain', derived: true,
+      source: `concept:${c.group_by}`, target: n.id, via: c.via || [],
+      realized_by: c.realized_by || [], measure: c.measure,
+    }];
+  }));
+const outOf = new Map(), inOf = new Map();
+edges.forEach(e => {
+  (outOf.get(e.source) || outOf.set(e.source, []).get(e.source)).push(e);
+  (inOf.get(e.target) || inOf.set(e.target, []).get(e.target)).push(e);
+});
+const displayName = n => (n.concept && n.concept.path) || n.label || n.name;
+
+// ---- header ------------------------------------------------------------
+document.getElementById('model').textContent = G.model;
+document.getElementById('meta').innerHTML = ONT
+  ? `Read through the <b>${esc(ONT.name)}</b> ontology, ${esc(G.mode || 'default')} mode`
+  : `Graph contract v${G.version}, ${esc(G.mode || 'default')} mode`;
+if (ONT) document.getElementById('tab-concepts').hidden = false;
+{
+  const kinds = ['reads_table', 'join', 'aggregates', 'derive_base'];
+  if (ONT) kinds.push('mapping', 'relationship', 'grain');
+  document.getElementById('legend').innerHTML = kinds
+    .map(k => `<span><svg><line class="edge ${k}" x1="0" y1="3" x2="22" y2="3"/></svg>${k}</span>`).join('');
+}
+
+// ---- layout: lanes -----------------------------------------------------
+// Lane order is the contract's `layers`, with the concept lane inserted
+// between dataset and atomic metric when an overlay exists. The derived
+// lane is not one column: a derived metric sits one column to the right of
+// the rightmost metric it is built from, so a compose chain reads left to
+// right instead of collapsing into a single column of metrics wired to
+// each other. Nodes inside a column are ordered by the barycenter of their
+// neighbours in the previous column (a few sweeps both ways), which is
+// what keeps a wide column from turning into a bundle of crossings.
+const NODE_W = 210, NODE_H = 34, LANE_GAP = 110, ROW_GAP = 12;
+function laneOf(n) { return n.side === 'ont' ? 'concept' : n.kind; }
+
+// How far into the derive chain each derived metric sits: 0 when it is
+// built only from atomic metrics, otherwise one past its deepest derived
+// input. Only metric-to-metric edges count — the overlay's `grain` edge
+// points at semantics, not at a value this metric is computed from.
+function deriveDepth() {
+  const isDerived = id => { const n = nodes.get(id); return !!n && n.kind === 'metric_derived'; };
+  const ids = [...nodes.keys()].filter(isDerived);
+  const consumers = new Map(), pending = new Map(), depth = new Map();
+  ids.forEach(id => {
+    const up = (inOf.get(id) || []).map(e => e.source).filter(isDerived);
+    pending.set(id, up.length);
+    depth.set(id, 0);
+    up.forEach(u => (consumers.get(u) || consumers.set(u, []).get(u)).push(id));
+  });
+  // Longest path by topological order. A validated model cannot hold a
+  // derive cycle, but a graph is a graph: whatever a cycle leaves unsettled
+  // goes into one column past everything else rather than being dropped.
+  const queue = ids.filter(id => pending.get(id) === 0);
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i];
+    (consumers.get(id) || []).forEach(c => {
+      depth.set(c, Math.max(depth.get(c), depth.get(id) + 1));
+      pending.set(c, pending.get(c) - 1);
+      if (pending.get(c) === 0) queue.push(c);
+    });
+  }
+  const settled = new Set(queue);
+  let last = 0;
+  settled.forEach(id => { last = Math.max(last, depth.get(id)); });
+  ids.forEach(id => { if (!settled.has(id)) depth.set(id, last + 1); });
+  return depth;
+}
+
+function layoutLineage() {
+  const lanes = G.layers.map(l => ({ kind: l.kind, label: l.label }));
+  if (ONT) lanes.splice(2, 0, { kind: 'concept', label: 'concept' });
+  const depth = deriveDepth();
+  const deriveCols = 1 + (depth.size ? Math.max(...depth.values()) : 0);
+  const cols = [], colLabel = [], laneStart = new Map();
+  lanes.forEach(lane => {
+    laneStart.set(lane.kind, cols.length);
+    const n = lane.kind === 'metric_derived' ? deriveCols : 1;
+    for (let d = 0; d < n; d++) {
+      cols.push([]);
+      colLabel.push(n > 1 ? `${lane.label} ${d + 1}` : lane.label);
+    }
+  });
+  const colOf = new Map();
+  nodes.forEach(n => {
+    const lane = laneOf(n);
+    const ci = laneStart.get(lane) + (lane === 'metric_derived' ? depth.get(n.id) : 0);
+    cols[ci].push(n.id);
+    colOf.set(n.id, ci);
+  });
+  const pos = new Map();
+  cols.forEach(c => c.forEach((id, i) => pos.set(id, i)));
+  const nb = (id, dir) => (dir > 0 ? inOf : outOf).get(id) || [];
+  const sweep = (dir) => {
+    const order = dir > 0 ? cols.keys() : [...cols.keys()].reverse();
+    for (const ci of order) {
+      const col = cols[ci];
+      const bary = new Map();
+      col.forEach(id => {
+        const ns = nb(id, dir).map(e => dir > 0 ? e.source : e.target)
+          .filter(o => colOf.get(o) !== ci);
+        bary.set(id, ns.length ? ns.reduce((s, o) => s + pos.get(o), 0) / ns.length : pos.get(id));
+      });
+      col.sort((a, b) => bary.get(a) - bary.get(b) || pos.get(a) - pos.get(b));
+      col.forEach((id, i) => pos.set(id, i));
+    }
+  };
+  for (let i = 0; i < 4; i++) { sweep(+1); sweep(-1); }
+  const xy = new Map();
+  let x = 0;
+  const laneX = [];
+  cols.forEach((col) => {
+    const w = col.reduce((m, id) => Math.max(m, nodeWidth(nodes.get(id))), NODE_W);
+    laneX.push(x);
+    let y = 30;
+    col.forEach(id => { xy.set(id, { x, y, w, h: NODE_H }); y += NODE_H + ROW_GAP; });
+    x += w + LANE_GAP;
+  });
+  return { cols, colLabel, xy, laneX };
+}
+
+// ---- layout: concept view ------------------------------------------------
+// Entity cards on a ring, properties folded in; the ontology is small by
+// nature (an ontology with fifty entities is a modelling problem, not a
+// rendering one), so a ring reads better than a force layout and is
+// deterministic.
+const CARD_W = 220, PROP_H = 14, MAX_PROPS = 8;
+function layoutConcepts() {
+  const ids = ONT.nodes.map(n => n.id);
+  const xy = new Map();
+  const n = ids.length || 1;
+  const heights = ids.map(id => 30 + Math.min(nodes.get(id).properties.length, MAX_PROPS + 1) * PROP_H + 8);
+  const R = Math.max(260, n * 70);
+  ids.forEach((id, i) => {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+    xy.set(id, { x: R + R * Math.cos(a) * 1.4, y: R + R * Math.sin(a), w: CARD_W, h: heights[i] });
+  });
+  return { xy };
+}
+
+// ---- rendering -----------------------------------------------------------
+const root = document.getElementById('root');
+const stage = document.getElementById('stage');
+const svg = document.getElementById('svg');
+let view = 'lineage', selected = null, hovered = null, filter = '';
+let drawn = { xy: new Map(), nodeEls: new Map(), edgeEls: [], labelEls: [] };
+
+const el = (tag, attrs = {}, cls) => {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (cls) e.setAttribute('class', cls);
+  return e;
+};
+const right = b => ({ x: b.x + b.w, y: b.y + b.h / 2 });
+const left = b => ({ x: b.x, y: b.y + b.h / 2 });
+const curve = (a, b) => { const dx = Math.max(40, (b.x - a.x) / 2); return `M${a.x},${a.y}C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`; };
+const arc = (a, b, bulge) => `M${a.x},${a.y}C${a.x - bulge},${a.y} ${b.x - bulge},${b.y} ${b.x},${b.y}`;
+
+// What an edge says on the canvas. The lineage view labels only what the
+// node text cannot carry — a grain path and a compose coefficient;
+// relationship roles and measured properties are on the concept view and in the panel,
+// and drawing them here piles four labels onto one metric.
+function edgeLabel(e, forView) {
+  if (e.kind === 'grain' && e.via && e.via.length) return e.via.map(v => v.split('.').pop()).join(' › ');
+  if (e.kind === 'compose_member' && e.label) return e.label;
+  // Role only on the canvas: two roles between the same pair is the case
+  // worth seeing, and the multiplicity is one click away in the panel.
+  if (forView === 'concepts' && e.kind === 'relationship') return e.role;
+  if (forView === 'panel' && e.kind === 'relationship') return e.role;
+  if (forView === 'panel' && e.kind === 'grain' && e.measure) return e.measure;
+  return '';
+}
+// Wide enough for the name and its badges; a long concept spelling must
+// not spill past its box.
+const textWidth = s => [...s].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? 12 : 6.6), 0);
+function nodeWidth(n) {
+  const badges = (n.badges || []).reduce((w, b) => w + b.text.length * 6 + 12, 0) + (n.side === 'ont' ? 60 : 0);
+  return Math.min(360, Math.max(NODE_W, 24 + textWidth(displayName(n)) + badges));
+}
+
+function nodeEl(n, b, withProps) {
+  const g = el('g', { transform: `translate(${b.x},${b.y})` }, `node ${n.kind}${n.mapping ? ' ' + n.mapping : ''}`);
+  g.dataset.id = n.id;
+  g.appendChild(el('rect', { width: b.w, height: b.h, rx: 5 }, 'box'));
+  // A concept-spelled metric keeps its model name underneath: the graph
+  // says what the ontology calls it, the SQL still says the other thing.
+  const twoLine = !!(n.concept && n.concept.path);
+  const t = el('text', { x: 11, y: twoLine ? 17 : 21 });
+  t.textContent = displayName(n);
+  g.appendChild(t);
+  if (twoLine) {
+    const s = el('text', { x: 11, y: 28 }, 'sub');
+    s.textContent = n.name;
+    g.appendChild(s);
+  }
+  const badges = (n.badges || []).slice();
+  if (n.side === 'ont') badges.push({ text: n.mapping === 'table' ? n.dataset : n.mapping, tone: n.mapping === 'table' ? 'info' : 'neutral' });
+  let bx = b.w - 8;
+  badges.slice().reverse().forEach(bd => {
+    const w = bd.text.length * 6 + 8;
+    bx -= w + 4;
+    g.appendChild(el('rect', { x: bx, y: 9, width: w, height: 15, rx: 3 }, `bgr ${bd.tone}`));
+    const bt = el('text', { x: bx + 4, y: 20 }, 'bg'); bt.textContent = bd.text; g.appendChild(bt);
+  });
+  if (withProps && n.properties) {
+    g.appendChild(el('line', { x1: 0, y1: 30, x2: b.w, y2: 30 }, 'card-sep'));
+    n.properties.slice(0, MAX_PROPS).forEach((p, i) => {
+      const pt = el('text', { x: 10, y: 44 + i * PROP_H }, 'card-prop');
+      pt.textContent = `${p.name}: ${p.concept}${p.derived ? ' ƒ' : ''}${p.field ? '' : ' ∅'}`;
+      g.appendChild(pt);
+    });
+    if (n.properties.length > MAX_PROPS) {
+      const more = el('text', { x: 10, y: 44 + MAX_PROPS * PROP_H }, 'card-prop');
+      more.textContent = `+${n.properties.length - MAX_PROPS} more`; g.appendChild(more);
+    }
+  }
+  g.addEventListener('click', ev => { ev.stopPropagation(); select(n.id); });
+  g.addEventListener('mouseenter', () => { hovered = n.id; restyle(); });
+  g.addEventListener('mouseleave', () => { hovered = null; restyle(); });
+  return g;
+}
+
+function draw() {
+  root.innerHTML = '';
+  drawn = { xy: new Map(), nodeEls: new Map(), edgeEls: [], labelEls: [] };
+  const edgeLayer = el('g'), nodeLayer = el('g'), labelLayer = el('g');
+  let visibleEdges;
+  if (view === 'lineage') {
+    const { cols, colLabel, xy, laneX } = layoutLineage();
+    drawn.xy = xy;
+    colLabel.forEach((label, i) => {
+      const t = el('text', { x: laneX[i], y: 12 }, 'lane-title');
+      t.textContent = `${label} (${cols[i].length})`;
+      root.appendChild(t);
+      root.appendChild(el('line', { x1: laneX[i], y1: 20, x2: laneX[i] + 120, y2: 20 }, 'lane-rule'));
+    });
+    visibleEdges = edges;
+    nodes.forEach(n => { const g = nodeEl(n, xy.get(n.id), false); nodeLayer.appendChild(g); drawn.nodeEls.set(n.id, g); });
+  } else {
+    const { xy } = layoutConcepts();
+    drawn.xy = xy;
+    visibleEdges = edges.filter(e => e.kind === 'relationship');
+    ONT.nodes.forEach(o => { const n = nodes.get(o.id); const g = nodeEl(n, xy.get(n.id), true); nodeLayer.appendChild(g); drawn.nodeEls.set(n.id, g); });
+  }
+  // Parallel edges between one pair get spread so `departs_from` and
+  // `arrives_at` never overprint each other.
+  const pairCount = new Map(), pairSeen = new Map();
+  visibleEdges.forEach(e => { const k = [e.source, e.target].sort().join('|'); pairCount.set(k, (pairCount.get(k) || 0) + 1); });
+  visibleEdges.forEach(e => {
+    const a = drawn.xy.get(e.source), b = drawn.xy.get(e.target);
+    if (!a || !b) return;
+    const k = [e.source, e.target].sort().join('|');
+    const idx = pairSeen.get(k) || 0; pairSeen.set(k, idx + 1);
+    const spread = (idx - (pairCount.get(k) - 1) / 2) * 14;
+    let d, mid;
+    if (view === 'concepts') {
+      const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+      const mx = (ca.x + cb.x) / 2, my = (ca.y + cb.y) / 2;
+      const nx = -(cb.y - ca.y), ny = cb.x - ca.x, len = Math.hypot(nx, ny) || 1;
+      const off = 40 + spread * 3;
+      const cx = mx + nx / len * off, cy = my + ny / len * off;
+      d = `M${ca.x},${ca.y}Q${cx},${cy} ${cb.x},${cb.y}`;
+      mid = { x: (ca.x + 2 * cx + cb.x) / 4, y: (ca.y + 2 * cy + cb.y) / 4 };
+    } else if (a.x === b.x) {
+      const p = left(a), q = left(b); p.y += spread; q.y += spread;
+      d = arc(p, q, 50 + Math.abs(idx) * 12);
+      mid = { x: p.x - 40, y: (p.y + q.y) / 2 };
+    } else {
+      const p = a.x < b.x ? right(a) : left(a), q = a.x < b.x ? left(b) : right(b);
+      p.y += spread; q.y += spread;
+      d = curve(p, q);
+      mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 - 4 };
+    }
+    const path = el('path', { d }, `edge ${e.kind}`);
+    path.dataset.source = e.source; path.dataset.target = e.target;
+    const title = el('title'); title.textContent = `${e.kind}${e.name ? ' ' + e.name : ''}`; path.appendChild(title);
+    edgeLayer.appendChild(path);
+    drawn.edgeEls.push({ e, path });
+    const lbl = edgeLabel(e, view);
+    if (lbl) {
+      // A grain label is the page's one piece of emphasis, so it gets a
+      // chip to sit in rather than floating over the line it names.
+      const route = e.kind === 'grain';
+      let chip = null;
+      if (route) {
+        const w = textWidth(lbl) + 12;
+        chip = el('rect', { x: mid.x - w / 2, y: mid.y - 10, width: w, height: 15, rx: 7.5 }, 'chip-bg');
+        labelLayer.appendChild(chip);
+      }
+      const t = el('text', { x: mid.x, y: mid.y, 'text-anchor': 'middle' }, `elabel${route ? ' route' : ''}`);
+      t.textContent = lbl; labelLayer.appendChild(t); drawn.labelEls.push({ e, t, chip });
+    }
+  });
+  root.appendChild(edgeLayer); root.appendChild(nodeLayer); root.appendChild(labelLayer);
+  fit();
+  restyle();
+}
+
+// ---- emphasis --------------------------------------------------------------
+function neighbourhood(id) {
+  const s = new Set([id]);
+  (outOf.get(id) || []).forEach(e => s.add(e.target));
+  (inOf.get(id) || []).forEach(e => s.add(e.source));
+  return s;
+}
+function restyle() {
+  const focus = hovered || selected;
+  const keep = focus ? neighbourhood(focus) : null;
+  const q = filter.trim().toLowerCase();
+  drawn.nodeEls.forEach((g, id) => {
+    const n = nodes.get(id);
+    const hit = q && (displayName(n).toLowerCase().includes(q) || n.name.toLowerCase().includes(q));
+    g.classList.toggle('hit', !!hit);
+    g.classList.toggle('sel', id === selected);
+    g.classList.toggle('dim', keep ? !keep.has(id) : (q ? !hit : false));
+  });
+  drawn.edgeEls.forEach(({ e, path }) => {
+    const on = keep ? (e.source === focus || e.target === focus) : true;
+    path.classList.toggle('dim', !on);
+    path.classList.toggle('sel', keep ? on : false);
+  });
+  drawn.labelEls.forEach(({ e, t, chip }) => {
+    const off = keep ? !(e.source === focus || e.target === focus) : false;
+    t.classList.toggle('dim', off);
+    if (chip) chip.classList.toggle('dim', off);
+  });
+}
+
+// ---- detail panel ----------------------------------------------------------
+const pre = v => `<pre>${esc(typeof v === 'string' ? v : JSON.stringify(v, null, 2))}</pre>`;
+function kv(obj, skip = []) {
+  const rows = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (skip.includes(k) || v === null || v === undefined) continue;
+    if (Array.isArray(v) && v.length === 0) continue;
+    if (typeof v === 'object') continue;
+    rows.push(`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`);
+  }
+  return rows.length ? `<dl>${rows.join('')}</dl>` : '';
+}
+function table(rows, cols) {
+  if (!rows || !rows.length) return '';
+  return `<table><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr>` +
+    rows.map(r => `<tr>${cols.map(c => `<td>${esc(Array.isArray(r[c]) ? r[c].join(', ') : (r[c] ?? ''))}</td>`).join('')}</tr>`).join('') + '</table>';
+}
+function edgeLine(e, other, dir) {
+  const o = nodes.get(other);
+  const lbl = edgeLabel(e, 'panel');
+  return `<a class="edge" href="#" data-goto="${esc(other)}">${dir} <b>${esc(e.kind)}</b> ${esc(o ? displayName(o) : other)}${lbl ? ' <b>' + esc(lbl) + '</b>' : ''}</a>`;
+}
+function renderDetail(id) {
+  const n = nodes.get(id);
+  const box = document.getElementById('detail');
+  if (!n) { box.innerHTML = '<p class="empty">No such node.</p>'; return; }
+  const kindText = {
+    physical_table: 'Physical table', dataset: 'Dataset', entity: 'Concept',
+    metric_atomic: 'Atomic metric', metric_derived: 'Derived metric',
+  }[n.kind] || n.kind;
+  const mappingText = { table: 'on its own table', denormalized: 'denormalized onto another table', unmapped: 'not mapped to any column' };
+  let h = `<h2>${esc(displayName(n))}</h2><div class="kind">${esc(kindText)}` +
+    `${n.mapping ? ', ' + esc(mappingText[n.mapping] || n.mapping) : ''} — <code>${esc(n.id)}</code></div>`;
+  if (n.concept) {
+    const c = n.concept;
+    h += `<dl><dt>model name</dt><dd>${esc(n.name)}</dd>` +
+      `<dt>measure</dt><dd>${esc(c.measure)}</dd>` +
+      (c.group_by ? `<dt>grain</dt><dd>${esc(c.group_by)}</dd>` : '') +
+      ((c.via || []).length ? `<dt>via</dt><dd>${esc(c.via.join(' › '))}</dd>` : '') +
+      `</dl>`;
+  }
+  if (n.badges && n.badges.length) h += '<p>' + n.badges.map(b => `<span class="badge ${b.tone}">${esc(b.text)}</span>`).join('') + '</p>';
+  if (n.side === 'ont') {
+    h += kv(n, ['id', 'kind', 'name', 'label', 'properties', 'unmapped', 'side', 'layer']);
+    if (n.identity && n.identity.length) h += `<dl><dt>identity</dt><dd>${esc(n.identity.join(', '))}</dd></dl>`;
+    if (n.key_columns && n.key_columns.length) h += `<dl><dt>key columns</dt><dd>${esc(n.key_columns.join(', '))}</dd></dl>`;
+    h += '<h3>Properties</h3>' + table(n.properties.map(p => ({ ...p, domain: p.domain || [] })), ['name', 'concept', 'field', 'domain']);
+    if (n.unmapped && n.unmapped.length) h += '<h3>Unmapped</h3>' + pre(n.unmapped.join('\n'));
+  } else {
+    const d = n.detail || {};
+    if (n.kind === 'dataset') {
+      h += kv(d, ['fields', 'source_sql_pretty', 'source']);
+      h += `<h3>Source</h3>${pre(d.source_sql_pretty || d.source)}`;
+      h += '<h3>Fields</h3>' + table(d.fields, ['name', 'label', 'expr_sql', 'physical_columns']);
+    } else if (n.kind === 'physical_table') {
+      h += kv(d);
+      h += `<dl><dt>datasets</dt><dd>${esc((d.datasets || []).join(', '))}</dd></dl>`;
+    } else {
+      h += kv(d, ['expression', 'semantics', 'window', 'derive', 'params', 'dimensions']);
+      h += `<h3>Expression</h3>${pre(d.expression)}`;
+      ['datasets', 'physical_columns'].forEach(k => { if (d[k] && d[k].length) h += `<h3>${k.replace('_', ' ')}</h3>${pre(d[k].join('\n'))}`; });
+      // `dimensions` is the recommendation, so an empty list is an answer
+      // ("nothing here is worth grouping by"), not a missing section.
+      h += '<h3>Dimensions</h3>' + ((d.dimensions || []).length
+        ? `<div class="chips">${d.dimensions.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>`
+        : '<p class="empty">Nothing recommended. Keys, foreign keys and aggregated columns are left out; any of them still works in an explicit group-by.</p>');
+      if (d.semantics) {
+        h += '<h3>Semantics</h3>' + kv(d.semantics);
+        // What the attribution tools can do with it: supported, only by some fields, or the code a call is refused with.
+        const a = d.semantics.attribution;
+        const support = s => s.only_by
+          ? 'only by ' + s.only_by.map(x => `${x.name}(${x.fields.join(', ')})`).join(', ')
+          : (s.supported ? 'supported' : s.code);
+        if (a) h += kv({ attribute_metrics: support(a.metrics), attribute_dimensions: support(a.dimensions) });
+      }
+      if (d.window) h += '<h3>Window</h3>' + pre(d.window);
+      if (d.derive) h += '<h3>Derive</h3>' + pre(d.derive);
+      if (d.params) h += '<h3>Params</h3>' + pre(d.params);
+    }
+  }
+  if (n.custom_extensions && n.custom_extensions.length) h += '<h3>Extensions</h3>' + pre(n.custom_extensions);
+  const ins = inOf.get(id) || [], outs = outOf.get(id) || [];
+  h += `<h3>Edges (${ins.length} in · ${outs.length} out)</h3>`;
+  h += ins.map(e => edgeLine(e, e.source, '←')).join('') + outs.map(e => edgeLine(e, e.target, '→')).join('');
+  if (!ins.length && !outs.length) h += '<p class="empty">none</p>';
+  box.innerHTML = h;
+  box.querySelectorAll('[data-goto]').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); select(a.dataset.goto); }));
+}
+function select(id) {
+  selected = id;
+  const n = nodes.get(id);
+  // Clicking through to a node the current view does not draw switches
+  // views — a concept from the lineage view, a dataset from the concept
+  // view — so the click-through in the panel always lands somewhere.
+  if (n && !drawn.nodeEls.has(id)) { view = n.side === 'ont' && view === 'lineage' ? 'lineage' : (n.side === 'v2' ? 'lineage' : view); setTab(); draw(); }
+  renderDetail(id);
+  restyle();
+  const b = drawn.xy.get(id);
+  if (b) centerOn(b);
+}
+
+// ---- pan / zoom ---------------------------------------------------------------
+let vb = { x: 0, y: 0, w: 1000, h: 700 };
+function applyVb() { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
+function bounds() {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  drawn.xy.forEach(b => { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); });
+  if (x0 === Infinity) return { x: 0, y: 0, w: 100, h: 100 };
+  return { x: x0 - 80, y: y0 - 40, w: x1 - x0 + 160, h: y1 - y0 + 80 };
+}
+function fit() {
+  const b = bounds(), r = stage.getBoundingClientRect();
+  const ar = r.width / Math.max(1, r.height);
+  let w = b.w, h = b.h;
+  if (w / h > ar) h = w / ar; else w = h * ar;
+  // Never magnify: a two-table model should sit at its natural size in a
+  // corner of the canvas rather than be blown up to fill it.
+  if (w < r.width) { w = r.width; h = w / ar; }
+  vb = { x: b.x - (w - b.w) / 2, y: b.y - (h - b.h) / 2, w, h };
+  applyVb();
+}
+function centerOn(b) {
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  if (cx < vb.x || cx > vb.x + vb.w || cy < vb.y || cy > vb.y + vb.h) { vb.x = cx - vb.w / 2; vb.y = cy - vb.h / 2; applyVb(); }
+}
+stage.addEventListener('wheel', ev => {
+  ev.preventDefault();
+  const r = stage.getBoundingClientRect();
+  const px = vb.x + (ev.clientX - r.left) / r.width * vb.w, py = vb.y + (ev.clientY - r.top) / r.height * vb.h;
+  const k = ev.deltaY > 0 ? 1.12 : 1 / 1.12;
+  vb = { x: px - (px - vb.x) * k, y: py - (py - vb.y) * k, w: vb.w * k, h: vb.h * k };
+  applyVb();
+}, { passive: false });
+let drag = null;
+stage.addEventListener('mousedown', ev => { drag = { x: ev.clientX, y: ev.clientY, vx: vb.x, vy: vb.y }; stage.classList.add('drag'); });
+window.addEventListener('mousemove', ev => {
+  if (!drag) return;
+  const r = stage.getBoundingClientRect();
+  vb.x = drag.vx - (ev.clientX - drag.x) / r.width * vb.w; vb.y = drag.vy - (ev.clientY - drag.y) / r.height * vb.h; applyVb();
+});
+window.addEventListener('mouseup', () => { drag = null; stage.classList.remove('drag'); });
+svg.addEventListener('click', ev => { if (ev.target === svg || ev.target === root) { selected = null; restyle(); } });
+window.addEventListener('resize', fit);
+
+// ---- tabs / filter ---------------------------------------------------------------
+function setTab() { document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.view === view)); }
+document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { view = b.dataset.view; setTab(); draw(); if (selected) restyle(); }));
+document.getElementById('filter').addEventListener('input', ev => { filter = ev.target.value; restyle(); });
+
+draw();
+})();
+</script>
+</body>
+</html>
