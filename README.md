@@ -4,6 +4,8 @@ A fictional retailer's CFO needs board metrics that agree across teams and can b
 
 The default path uses a bundled **local DuckDB** file. No cloud account, password, or remote warehouse is needed.
 
+To launch the demo, run `python3 -m http.server 8000` from this repository's root, then open [the dashboard](http://127.0.0.1:8000/demo/dashboard.html) or [the report](http://127.0.0.1:8000/demo/report.html).
+
 ## Start here
 
 1. Install the [DOSI CLI](https://dosi.datus.ai/) and open this repository in Codex or Claude Code. Ask your agent: “Use the local DuckDB sample, validate the DOSI model, and tell me net sales and sales cost with the generated SQL.”
